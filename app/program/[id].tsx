@@ -232,7 +232,13 @@ export default function ProgramDetailScreen() {
   const handleStartDate = async (date: Date) => {
     try {
       setSavingStartDate(true);
-      const response = await programsService.updateStartDate(id, toLocalDateString(date));
+      const picked = toLocalDateString(date);
+      // "Today" is sent as the current moment, so it is the athlete's own today.
+      const isToday = picked === toLocalDateString(new Date());
+      const response = await programsService.updateStartDate(
+        id,
+        isToday ? new Date().toISOString() : picked,
+      );
       if (!response.success) throw new Error(response.message || "Failed to update start date");
       setPickedDay(null);
       applyProgress(response.data);

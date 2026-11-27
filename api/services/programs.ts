@@ -43,10 +43,11 @@ export const programsService = {
   },
 
   /**
-   * Join a program via join code with a chosen start date (`startDate` as
-   * YYYY-MM-DD). Rejoining restores earlier progress.
+   * Join a program via join code. `startDate` is YYYY-MM-DD; leave it out to
+   * start today (the server uses the athlete's own today). Rejoining restores
+   * earlier progress.
    */
-  joinProgram: async (code: string, startDate: string): Promise<JoinProgramResponse> => {
+  joinProgram: async (code: string, startDate?: string): Promise<JoinProgramResponse> => {
     const response = await apiClient.post<JoinProgramResponse>(
       API_ENDPOINTS.PROGRAMS.JOIN,
       { code, startDate },
@@ -140,7 +141,8 @@ export const programsService = {
 
   /**
    * Change the start date of a program that has not started yet
-   * (`startDate` as YYYY-MM-DD). Returns the updated progress.
+   * (`startDate` as YYYY-MM-DD, or the current moment for "today"). Returns the
+   * updated progress.
    */
   updateStartDate: async (
     id: string,

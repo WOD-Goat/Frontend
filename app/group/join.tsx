@@ -62,7 +62,11 @@ export default function JoinScreen() {
     try {
       setLoading(true);
       const startDate = toLocalDateString(startsToday ? new Date() : customStartDate);
-      const response = await programsService.joinProgram(code.trim().toUpperCase(), startDate);
+      const response = await programsService.joinProgram(
+        code.trim().toUpperCase(),
+        // No date means "start now", whatever the phone's timezone is.
+        startsToday ? undefined : startDate,
+      );
       if (response.success) {
         showToast({
           type: "success",
