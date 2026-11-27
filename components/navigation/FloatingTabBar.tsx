@@ -1,11 +1,12 @@
 import { tabIcons } from "@/assets/images";
+import CreateSheet from "@/components/navigation/CreateSheet";
 import { Colors, responsiveSize } from "@/constants";
 import { useFeatureGuard } from "@/hooks/useFeatureGuard";
 import { useTimerStore } from "@/lib/timer/viewmodels/timerStore";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { BlurView } from "expo-blur";
 import { router } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Image,
@@ -44,6 +45,7 @@ export default function FloatingTabBar({
   const insets = useSafeAreaInsets();
   const requestConfirm = useTimerStore((s) => s.requestConfirm);
   const { guard } = useFeatureGuard();
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const bottomPadding =
     Platform.OS === "ios" ? Math.max(insets.bottom, 8) : 12;
 
@@ -123,7 +125,7 @@ export default function FloatingTabBar({
     if (iconRoute === "index") {
       router.push("/workout/create");
     } else if (iconRoute === "groups") {
-      guard("createGroup", () => router.push("/group/create"));
+      guard("createGroup", () => setCreateSheetOpen(true));
     } else if (iconRoute === "timer") {
       requestConfirm();
     } else if (iconRoute === "prs") {
@@ -235,6 +237,15 @@ export default function FloatingTabBar({
           })}
         </View>
       </BlurView>
+
+      <CreateSheet
+        visible={createSheetOpen}
+        onClose={() => setCreateSheetOpen(false)}
+        onCreateGroup={() => {
+          setCreateSheetOpen(false);
+          router.push("/group/create");
+        }}
+      />
     </View>
   );
 }

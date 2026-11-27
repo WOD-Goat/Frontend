@@ -2,60 +2,56 @@ import { programsService } from "@/api/services";
 import { Gap, Page } from "@/components";
 import { useGlobalState } from "@/components/lib";
 import { useToast } from "@/components/lib/toast/ToastProvider";
-import { DayWorkoutCard } from "@/components/home";
-import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
-import type { AssignedWorkoutData, Program, ProgramWorkout } from "@/types";
+import JoinCodeCard from "@/components/program/JoinCodeCard";
+import ProgramDayCard from "@/components/program/ProgramDayCard";
+import ProgramMembersList from "@/components/program/ProgramMembersList";
+import ProgramProgressCard from "@/components/program/ProgramProgressCard";
+import { dcStyles, styles, W38, wnStyles } from "@/components/program/programScreenStyles";
+import ProgramSkeleton from "@/components/program/ProgramSkeleton";
+import SkipSheet from "@/components/program/SkipSheet";
+import StartDatePicker from "@/components/program/StartDatePicker";
+import { Button } from "@/components/ui";
+import { Colors, responsiveSize } from "@/constants";
+import { useProgramDetail } from "@/hooks/useProgramDetail";
+import { useProgramMembers } from "@/hooks/useProgramMembers";
+import type { ProgramWorkout } from "@/types";
+import {
+  canSkipTo,
+  clampDay,
+  formatStartDate,
+  getDayState,
+  getSkipPreview,
+  isNotStarted,
+  startDateFromUnlock,
+  toLocalDateString,
+  type ProgramDayState,
+} from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 
-const ORANGE = Colors.primary[500];
-const W62 = "rgba(255,255,255,0.62)";
-const W38 = "rgba(255,255,255,0.38)";
-
 interface DayVM {
   dayNumber: number;
-  dayOfWeek: number;
   workout: ProgramWorkout | null;
-  rel: "past" | "today" | "future";
+  state: ProgramDayState;
+  isCurrent: boolean;
 }
 
-interface WeekVM {
-  week: number;
-  days: DayVM[];
-}
+type DetailTab = "workouts" | "athletes";
 
-function groupByWeek(
-  workouts: ProgramWorkout[],
-  durationDays: number,
-  currentDayNumber: number,
-): WeekVM[] {
-  const byDay = new Map(workouts.map((w) => [w.dayNumber, w]));
-  const totalWeeks = Math.max(1, Math.ceil(durationDays / 7));
-  const weeks: WeekVM[] = [];
-  for (let week = 1; week <= totalWeeks; week++) {
-    const days: DayVM[] = [];
-    for (let dow = 1; dow <= 7; dow++) {
-      const dayNumber = (week - 1) * 7 + dow;
-      if (dayNumber > durationDays) break;
-      const rel: DayVM["rel"] =
-        dayNumber < currentDayNumber ? "past" : dayNumber === currentDayNumber ? "today" : "future";
-      days.push({ dayNumber, dayOfWeek: dow, workout: byDay.get(dayNumber) ?? null, rel });
-    }
-    weeks.push({ week, days });
-  }
-  return weeks;
-}
+/** Tabs of the admin view. */
+const DETAIL_TABS: { key: DetailTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: "workouts", label: "Workouts", icon: "calendar-outline" },
+  { key: "athletes", label: "Athletes", icon: "people-outline" },
+];
 
 function WeekNavigator({
   week,
@@ -73,47 +69,50 @@ function WeekNavigator({
   return (
     <View style={wnStyles.container}>
       <Pressable onPress={onPrev} disabled={!canPrev} hitSlop={10} style={wnStyles.chevron}>
-        <Ionicons name="chevron-back" size={18} color={canPrev ? "#fff" : W38} />
+        <Ionicons name="chevron-back" size={18} color={canPrev ? Colors.text.inverse : W38} />
       </Pressable>
       <View style={wnStyles.titleWrap}>
         <Text style={wnStyles.title}>Week {week}</Text>
       </View>
       <Pressable onPress={onNext} disabled={!canNext} hitSlop={10} style={wnStyles.chevron}>
-        <Ionicons name="chevron-forward" size={18} color={canNext ? "#fff" : W38} />
+        <Ionicons name="chevron-forward" size={18} color={canNext ? Colors.text.inverse : W38} />
       </Pressable>
     </View>
   );
 }
 
-const wnStyles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.background.secondary,
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-  },
-  chevron: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  titleWrap: { flex: 1, height: 34, alignItems: "center", justifyContent: "center" },
-  title: { textAlign: "center", fontFamily: FontFamilies.spartanBold, fontSize: responsiveSize(17), color: "#fff" },
-});
-
-type ChipStatus = "completed" | "missed" | "upcoming" | "empty";
-
-const CHIP_STATUS_DOT_COLOR: Record<ChipStatus, string> = {
-  completed: Colors.success[500],
-  missed: Colors.error[500],
+const CHIP_DOT_COLOR: Partial<Record<ProgramDayState, string>> = {
+  today: Colors.primary[500],
   upcoming: Colors.primary[500],
-  empty: Colors.neutral[600],
+  missed: Colors.error[500],
+  unknown: Colors.neutral[600],
 };
 
-function getChipStatus(day: DayVM): ChipStatus {
-  if (!day.workout) return "empty";
-  if (day.workout.hasSubmitted) return "completed";
-  if (day.rel === "past") return "missed";
-  return "upcoming";
+function ChipIndicator({ state, isCurrent }: { state: ProgramDayState; isCurrent: boolean }) {
+  if (state === "rest") {
+    return <Text style={[dcStyles.restLabel, isCurrent && dcStyles.textWhite]}>REST</Text>;
+  }
+  if (state === "done") {
+    return (
+      <Ionicons
+        name="checkmark"
+        size={responsiveSize(12)}
+        color={isCurrent ? Colors.text.inverse : Colors.success[500]}
+      />
+    );
+  }
+  if (state === "locked" || state === "notStarted") {
+    return (
+      <Ionicons
+        name="lock-closed"
+        size={responsiveSize(10)}
+        color={isCurrent ? Colors.text.inverse : Colors.text.secondary}
+      />
+    );
+  }
+  return (
+    <View style={[dcStyles.dot, { backgroundColor: isCurrent ? Colors.text.inverse : CHIP_DOT_COLOR[state] }]} />
+  );
 }
 
 function DayChips({
@@ -123,40 +122,36 @@ function DayChips({
 }: {
   days: DayVM[];
   selectedDayNumber: number;
-  onSelect: (day: DayVM) => void;
+  onSelect: (dayNumber: number) => void;
 }) {
   return (
     <View style={dcStyles.row}>
       {days.map((day) => {
-        const isToday = day.rel === "today";
+        const isCurrent = day.isCurrent;
         const isSelected = day.dayNumber === selectedDayNumber;
-        const status = getChipStatus(day);
-        const isRest = status === "empty";
         return (
           <Pressable
             key={day.dayNumber}
-            onPress={() => onSelect(day)}
-            style={[dcStyles.chip, isToday && dcStyles.chipToday, !isToday && isSelected && dcStyles.chipSelected]}
+            onPress={() => onSelect(day.dayNumber)}
+            style={[dcStyles.chip, isCurrent && dcStyles.chipToday, !isCurrent && isSelected && dcStyles.chipSelected]}
           >
             <Text
               style={[
                 dcStyles.dayLabel,
-                isToday && dcStyles.textWhite,
-                !isToday && isSelected && dcStyles.textOrange,
+                isCurrent && dcStyles.textWhite,
+                !isCurrent && isSelected && dcStyles.textOrange,
               ]}
             >
               Day
             </Text>
             <Text
-              style={[dcStyles.dayNum, isToday && dcStyles.textWhite, !isToday && isSelected && dcStyles.textOrange]}
+              style={[dcStyles.dayNum, isCurrent && dcStyles.textWhite, !isCurrent && isSelected && dcStyles.textOrange]}
             >
               {day.dayNumber}
             </Text>
-            {isRest ? (
-              <Text style={[dcStyles.restLabel, isToday && dcStyles.textWhite]}>REST</Text>
-            ) : (
-              <View style={[dcStyles.dot, { backgroundColor: isToday ? "#fff" : CHIP_STATUS_DOT_COLOR[status] }]} />
-            )}
+            <View style={dcStyles.indicator}>
+              <ChipIndicator state={day.state} isCurrent={isCurrent} />
+            </View>
           </Pressable>
         );
       })}
@@ -164,130 +159,31 @@ function DayChips({
   );
 }
 
-const dcStyles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: Colors.secondary[700],
-    borderRadius: responsiveSize(20),
-    paddingHorizontal: responsiveSize(6),
-    paddingVertical: responsiveSize(6),
-    borderWidth: 1,
-    borderColor: Colors.neutral[700],
-    gap: responsiveSize(4),
-  },
-  chip: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: responsiveSize(8),
-    paddingHorizontal: responsiveSize(2),
-    borderRadius: responsiveSize(14),
-    gap: responsiveSize(3),
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  chipToday: { backgroundColor: "#FF6A1A" },
-  chipSelected: { backgroundColor: Colors.primary[500] + "18", borderColor: Colors.primary[500] },
-  dayLabel: {
-    fontFamily: FontFamilies.spartanMedium,
-    fontSize: responsiveSize(10),
-    color: Colors.text.secondary,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  dayNum: {
-    fontFamily: FontFamilies.spartanBold,
-    fontSize: responsiveSize(26),
-    color: Colors.text.inverse,
-    lineHeight: responsiveSize(28),
-  },
-  dot: { width: responsiveSize(6), height: responsiveSize(6), borderRadius: responsiveSize(3) },
-  restLabel: {
-    fontFamily: FontFamilies.spartanBold,
-    fontSize: responsiveSize(8),
-    color: Colors.text.secondary,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  textWhite: { color: "#FFFFFF" },
-  textOrange: { color: Colors.primary[500] },
-});
-
-function toAssignedWorkoutData(workout: ProgramWorkout, program: Program, day: DayVM): AssignedWorkoutData {
-  const scheduledFor = new Date();
-  scheduledFor.setHours(0, 0, 0, 0);
-  if (day.rel === "past") scheduledFor.setDate(scheduledFor.getDate() - 1);
-  else if (day.rel === "future") scheduledFor.setDate(scheduledFor.getDate() + 1);
-
-  return {
-    id: workout.id,
-    title: workout.title,
-    assignedBy: "",
-    groupId: null,
-    programId: program.id,
-    programName: program.name,
-    dayNumber: workout.dayNumber,
-    source: "program",
-    assignedAt: scheduledFor,
-    scheduledFor,
-    completed: !!workout.hasSubmitted,
-    hasSubmitted: workout.hasSubmitted,
-    completedAt: null,
-    notes: workout.notes ?? null,
-    wodType: workout.wodType,
-    wods: workout.wods,
-    results: workout.userResult?.results ?? [],
-  };
-}
-
 export default function ProgramDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const [program, setProgram] = useState<Program | null>(null);
-  const [workouts, setWorkouts] = useState<ProgramWorkout[]>([]);
-  const [currentDayNumber, setCurrentDayNumber] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [selectedWeek, setSelectedWeek] = useState(1);
-  const [selectedDow, setSelectedDow] = useState(1);
+  // `view` is a hint for the loading placeholder only, set by the Groups tab.
+  const { id, view } = useLocalSearchParams<{ id: string; view?: "admin" | "adminMember" }>();
+  const { data, error, now, reload, refresh, retry, applyProgress, applyJoinCode } =
+    useProgramDetail(id);
+  const [activeTab, setActiveTab] = useState<DetailTab>("workouts");
+  const [regenerating, setRegenerating] = useState(false);
+  const isAdmin = !!data?.program.isAdmin;
+  const athletes = useProgramMembers(id, isAdmin && activeTab === "athletes");
+  // null follows the current day, also after it moves on.
+  const [pickedDay, setPickedDay] = useState<number | null>(null);
+  const [skipTarget, setSkipTarget] = useState(1);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [savingStartDate, setSavingStartDate] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   const { showToast } = useToast();
   const globalState = useGlobalState();
   const currentUserId = globalState.get("user")?.uid ?? "";
 
-  useEffect(() => {
-    if (id) loadData();
-  }, [id]);
-
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [programRes, workoutsRes] = await Promise.all([
-        programsService.getProgramById(id),
-        programsService.getProgramWorkouts(id),
-      ]);
-      if (programRes.success && programRes.data) setProgram(programRes.data);
-      if (workoutsRes.success && workoutsRes.data) {
-        setWorkouts(workoutsRes.data);
-        const day = workoutsRes.currentDayNumber ?? 1;
-        setCurrentDayNumber(day);
-        setSelectedWeek(Math.max(1, Math.ceil(day / 7)));
-        setSelectedDow(((day - 1) % 7) + 1);
-      }
-      if (!programRes.success) {
-        showToast({ type: "error", label: programRes.message || "Program not found" });
-      }
-    } catch (err: any) {
-      showToast({ type: "error", label: err.message || "Failed to load program" });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-
   const handleLeave = () => {
     Alert.alert(
       "Leave Program",
-      `Are you sure you want to leave "${program?.name}"?`,
+      `Are you sure you want to leave "${data?.program.name}"? Your progress is kept and restored if you rejoin.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -304,8 +200,9 @@ export default function ProgramDetailScreen() {
               } else {
                 showToast({ type: "error", label: response.message || "Failed to leave program." });
               }
-            } catch (err: any) {
-              showToast({ type: "error", label: err.message || "Failed to leave program." });
+            } catch (err) {
+              const message = err instanceof Error ? err.message : "";
+              showToast({ type: "error", label: message || "Failed to leave program." });
             } finally {
               setLeaving(false);
             }
@@ -315,35 +212,121 @@ export default function ProgramDetailScreen() {
     );
   };
 
-  if (loading) {
-    return (
-      <Page showBackButton={true} title="Program">
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={Colors.primary[500]} />
-        </View>
-      </Page>
-    );
-  }
+  // Errors are thrown back to the sheet, which stays open and shows them.
+  const handleSkip = async () => {
+    let response;
+    try {
+      response = await programsService.skipToDay(id, skipTarget);
+      if (!response.success) throw new Error(response.message || "Failed to skip");
+    } catch (err) {
+      refresh(); // a refusal may mean the screen is out of date
+      throw err;
+    }
+    setSkipOpen(false);
+    // Select the day skipped to; when it is the current one, keep following it.
+    setPickedDay(response.data.currentDayNumber === skipTarget ? null : skipTarget);
+    applyProgress(response.data);
+    showToast({ type: "success", label: `Skipped to day ${skipTarget}` });
+  };
 
-  if (!program) {
+  const handleStartDate = async (date: Date) => {
+    try {
+      setSavingStartDate(true);
+      const response = await programsService.updateStartDate(id, toLocalDateString(date));
+      if (!response.success) throw new Error(response.message || "Failed to update start date");
+      setPickedDay(null);
+      applyProgress(response.data);
+      showToast({ type: "success", label: "Start date updated" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      showToast({ type: "error", label: message || "Failed to update start date" });
+      // Not `refresh`: a second error toast would replace this one.
+      reload();
+    } finally {
+      setSavingStartDate(false);
+    }
+  };
+
+  const regenerateCode = async () => {
+    try {
+      setRegenerating(true);
+      const response = await programsService.regenerateCode(id);
+      if (!response.success) throw new Error(response.message || "Failed to regenerate code");
+      applyJoinCode(response.data.joinCode);
+      showToast({ type: "success", label: "New join code generated!" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      showToast({ type: "error", label: message || "Failed to regenerate code" });
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const handleRegenerateCode = () => {
+    Alert.alert(
+      "Regenerate Join Code",
+      "The old code stops working immediately. Athletes who already joined are not affected.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Regenerate", style: "destructive", onPress: regenerateCode },
+      ],
+    );
+  };
+
+  if (!data) {
+    if (!error) {
+      return (
+        <ProgramSkeleton
+          isAdmin={view === "admin" || view === "adminMember"}
+          isMember={view !== "admin"}
+        />
+      );
+    }
     return (
       <Page showBackButton={true} title="Program">
-        <View style={styles.centerContainer}>
+        <View style={styles.stateContainer}>
           <Ionicons name="alert-circle-outline" size={48} color={Colors.error[500]} />
-          <Gap size={16} />
-          <Text style={styles.errorText}>Program not found</Text>
+          <Text style={styles.stateText}>{error}</Text>
+          <Button title="Try again" onPress={retry} />
         </View>
       </Page>
     );
   }
 
-  const totalWeeks = Math.ceil(program.durationDays / 7);
-  const weeks = groupByWeek(workouts, program.durationDays, currentDayNumber);
-  const progressPct = Math.min(100, Math.max(0, Math.round((currentDayNumber / program.durationDays) * 100)));
-  const isComplete = currentDayNumber > program.durationDays;
+  const { program, workouts, progress, isMember } = data;
+  const totalWeeks = Math.max(1, Math.ceil(program.durationDays / 7));
+  const workoutByDay = new Map(workouts.map((w) => [w.dayNumber, w]));
+  const currentDay = progress && !progress.isComplete ? progress.currentDayNumber : null;
 
-  const activeWeek = weeks.find((w) => w.week === selectedWeek) ?? weeks[0];
-  const activeDay = activeWeek.days.find((d) => d.dayOfWeek === selectedDow) ?? activeWeek.days[activeWeek.days.length - 1];
+  const toDayVM = (dayNumber: number): DayVM => {
+    const workout = workoutByDay.get(dayNumber) ?? null;
+    return {
+      dayNumber,
+      workout,
+      state: getDayState(dayNumber, !!workout, progress),
+      isCurrent: dayNumber === currentDay,
+    };
+  };
+
+  // A finished program is on durationDays + 1, so the selection is clamped.
+  const defaultDay = clampDay(progress?.currentDayNumber ?? 1, program.durationDays);
+  const selectedDay = clampDay(pickedDay ?? defaultDay, program.durationDays);
+  const selectDay = (dayNumber: number) => {
+    const day = clampDay(dayNumber, program.durationDays);
+    setPickedDay(day === defaultDay ? null : day);
+  };
+
+  const selectedWeek = Math.ceil(selectedDay / 7);
+  const firstDay = (selectedWeek - 1) * 7 + 1;
+  const weekLength = Math.max(1, Math.min(7, program.durationDays - firstDay + 1));
+  const weekDays = Array.from({ length: weekLength }, (_, i) => toDayVM(firstDay + i));
+  const activeDay = toDayVM(selectedDay);
+
+  const startDate =
+    progress && isNotStarted(progress) && progress.nextUnlockAt
+      ? startDateFromUnlock(progress.nextUnlockAt)
+      : null;
+  const msUntilUnlock = progress?.nextUnlockAt ? Date.parse(progress.nextUnlockAt) - now : null;
 
   const initials = program.name
     .trim()
@@ -364,114 +347,144 @@ export default function ProgramDetailScreen() {
           </Text>
           <Text style={styles.subLine}>
             {totalWeeks} weeks · {program.durationDays} days
+            {isAdmin && athletes.total !== null
+              ? ` · ${athletes.total} Athlete${athletes.total !== 1 ? "s" : ""}`
+              : ""}
           </Text>
         </View>
-        <TouchableOpacity style={styles.leaveButton} onPress={handleLeave} disabled={leaving} activeOpacity={0.8}>
-          <Ionicons name="exit-outline" size={14} color={Colors.error[500]} />
-          <Text style={styles.leaveButtonText}>Leave</Text>
-        </TouchableOpacity>
+        {program.isAdmin && (
+          <View style={styles.adminPill}>
+            <Ionicons name="star" size={12} color={Colors.primary[500]} />
+            <Text style={styles.adminPillText}>Admin</Text>
+          </View>
+        )}
+        {isMember && (
+          <TouchableOpacity style={styles.leaveButton} onPress={handleLeave} disabled={leaving} activeOpacity={0.8}>
+            <Ionicons name="exit-outline" size={14} color={Colors.error[500]} />
+            <Text style={styles.leaveButtonText}>Leave</Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      {program.isAdmin && program.joinCode && (
+        <>
+          <Gap size={10} />
+          <JoinCodeCard
+            code={program.joinCode}
+            regenerating={regenerating}
+            onRegenerate={handleRegenerateCode}
+          />
+        </>
+      )}
 
       <Gap size={14} />
 
-      <View style={styles.progressCard}>
-        <View style={styles.progressTop}>
-          <Text style={styles.progressLabel}>
-            {isComplete ? "Program complete" : `Day ${currentDayNumber} of ${program.durationDays}`}
-          </Text>
-          <Text style={styles.progressPct}>{progressPct}%</Text>
-        </View>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
-        </View>
-      </View>
-
-      {program.description ? (
+      {isAdmin && (
         <>
-          <Gap size={10} />
-          <Text style={styles.description}>{program.description}</Text>
+          <View style={styles.tabRow}>
+            {DETAIL_TABS.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  style={[styles.tab, active && styles.tabActive]}
+                  onPress={() => setActiveTab(tab.key)}
+                >
+                  <Ionicons
+                    name={tab.icon}
+                    size={14}
+                    color={active ? Colors.primary[500] : Colors.text.secondary}
+                  />
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Gap size={16} />
         </>
-      ) : null}
+      )}
 
-      <Gap size={16} />
+      {isAdmin && activeTab === "athletes" ? (
+        <ProgramMembersList list={athletes} programId={id} durationDays={program.durationDays} />
+      ) : (
+        <>
+          {progress && (
+            <ProgramProgressCard
+              progress={progress}
+              durationDays={program.durationDays}
+              onChangeStartDate={() => setDatePickerOpen(true)}
+              changingStartDate={savingStartDate}
+            />
+          )}
 
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        <WeekNavigator
-          week={selectedWeek}
-          totalWeeks={totalWeeks}
-          onPrev={() => setSelectedWeek((w) => Math.max(1, w - 1))}
-          onNext={() => setSelectedWeek((w) => Math.min(totalWeeks, w + 1))}
+          {/* Under the tabs there is already a gap without a progress card. */}
+          {(progress || !isAdmin) && <Gap size={16} />}
+
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            {workouts.length === 0 ? (
+              <View style={styles.stateContainer}>
+                <Ionicons name="calendar-outline" size={48} color={Colors.text.secondary} />
+                <Text style={styles.stateText}>
+                  No workouts have been added to this program yet.
+                  {program.isAdmin ? " Add them on the coach dashboard on the web." : ""}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <WeekNavigator
+                  week={selectedWeek}
+                  totalWeeks={totalWeeks}
+                  onPrev={() => selectDay(selectedDay - 7)}
+                  onNext={() => selectDay(selectedDay + 7)}
+                />
+
+                <Gap size={12} />
+
+                <DayChips days={weekDays} selectedDayNumber={selectedDay} onSelect={selectDay} />
+
+                <Gap size={14} />
+
+                <ProgramDayCard
+                  program={program}
+                  dayNumber={activeDay.dayNumber}
+                  workout={activeDay.workout}
+                  state={activeDay.state}
+                  opensOn={startDate ? formatStartDate(startDate) : null}
+                  msUntilUnlock={msUntilUnlock}
+                  onSkip={
+                    canSkipTo(activeDay.dayNumber, activeDay.state, progress)
+                      ? () => {
+                          setSkipTarget(activeDay.dayNumber);
+                          setSkipOpen(true);
+                        }
+                      : undefined
+                  }
+                />
+              </>
+            )}
+
+            <Gap size={120} />
+          </ScrollView>
+        </>
+      )}
+
+      {progress && (
+        <SkipSheet
+          visible={skipOpen}
+          targetDay={skipTarget}
+          preview={getSkipPreview(skipTarget, new Set(workoutByDay.keys()), progress)}
+          onClose={() => setSkipOpen(false)}
+          onConfirm={handleSkip}
         />
+      )}
 
-        <Gap size={12} />
-
-        <DayChips
-          days={activeWeek.days}
-          selectedDayNumber={activeDay.dayNumber}
-          onSelect={(day) => setSelectedDow(day.dayOfWeek)}
+      {datePickerOpen && startDate && (
+        <StartDatePicker
+          value={startDate}
+          onClose={() => setDatePickerOpen(false)}
+          onPick={handleStartDate}
         />
-
-        <Gap size={14} />
-
-        <DayWorkoutCard
-          workout={activeDay.workout ? toAssignedWorkoutData(activeDay.workout, program, activeDay) : null}
-          selectedDate={new Date()}
-          isToday={activeDay.rel === "today"}
-          showEyebrow={false}
-        />
-
-        <Gap size={120} />
-      </ScrollView>
+      )}
     </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  centerContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
-  errorText: { fontFamily: FontFamilies.poppinsSemiBold, fontSize: FontSizes.bodyMD, color: Colors.text.secondary },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  monogram: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: ORANGE,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  monogramText: { fontFamily: FontFamilies.poppinsBold, fontSize: responsiveSize(14), color: "#fff", letterSpacing: 0.5 },
-  headerInfo: { flex: 1 },
-  programName: { fontFamily: FontFamilies.poppinsSemiBold, fontSize: responsiveSize(18), color: "#fff", lineHeight: responsiveSize(22) },
-  subLine: { fontFamily: FontFamilies.poppinsRegular, fontSize: responsiveSize(11.5), color: W62, marginTop: 1 },
-  leaveButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: Colors.error[500] + "15",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.error[500] + "40",
-  },
-  leaveButtonText: { fontFamily: FontFamilies.poppinsSemiBold, fontSize: responsiveSize(11), color: Colors.error[500] },
-  progressCard: {
-    backgroundColor: Colors.background.secondary,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: Colors.primary[500] + "30",
-    gap: 8,
-  },
-  progressTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  progressLabel: { fontFamily: FontFamilies.poppinsSemiBold, fontSize: FontSizes.bodySM, color: Colors.text.primary },
-  progressPct: { fontFamily: FontFamilies.spartanBold, fontSize: responsiveSize(13), color: ORANGE },
-  progressTrack: { height: 5, backgroundColor: Colors.neutral[700], borderRadius: 3, overflow: "hidden" },
-  progressFill: { height: 5, backgroundColor: ORANGE, borderRadius: 3 },
-  description: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodySM,
-    color: Colors.text.secondary,
-    lineHeight: 19,
-  },
-});

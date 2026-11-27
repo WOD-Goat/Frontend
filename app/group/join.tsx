@@ -3,6 +3,7 @@ import { Button, Input, Page } from "@/components";
 import { useToast } from "@/components/lib/toast/ToastProvider";
 import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
 import type { ProgramLookup } from "@/types";
+import { getJoinMessage, toLocalDateString } from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router } from "expo-router";
@@ -60,10 +61,18 @@ export default function JoinScreen() {
     if (!program) return;
     try {
       setLoading(true);
-      const startDate = startsToday ? new Date() : customStartDate;
+      const startDate = toLocalDateString(startsToday ? new Date() : customStartDate);
       const response = await programsService.joinProgram(code.trim().toUpperCase(), startDate);
       if (response.success) {
-        showToast({ type: "success", label: `Joined "${program.name}"!` });
+        showToast({
+          type: "success",
+          label: getJoinMessage(
+            program.name,
+            response.data?.restored ?? false,
+            response.data?.startDate,
+            startDate,
+          ),
+        });
         router.dismissAll();
         router.replace("/(tabs)/groups");
       } else {
@@ -106,7 +115,9 @@ export default function JoinScreen() {
 
           <View style={styles.formSection}>
             <Text style={styles.label}>When do you want to start?</Text>
-            <Text style={styles.hint}>Day 1 begins on whichever date you pick.</Text>
+            <Text style={styles.hint}>
+              Day 1 opens on the date you pick, then you move on by completing each day. Rejoining keeps your progress.
+            </Text>
             <View style={styles.optionRow}>
               <TouchableOpacity
                 style={[styles.optionCard, startsToday && styles.optionCardActive]}

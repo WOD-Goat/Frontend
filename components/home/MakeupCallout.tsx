@@ -13,8 +13,9 @@ export default function MakeupCallout({ workout, onPress }: MakeupCalloutProps) 
   const dayLetter = getDayLetter(scheduled);
   const dayNum = scheduled.getDate();
   const title = workout.title || "Workout";
-  const sourceLabel =
-    workout.source === "group" && workout.groupName ? workout.groupName : "Personal";
+  let sourceLabel = "Personal";
+  if (workout.source === "group" && workout.groupName) sourceLabel = workout.groupName;
+  else if (workout.source === "program") sourceLabel = workout.programName || "Program";
   const wodCount = workout.wods.length;
 
   return (

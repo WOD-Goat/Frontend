@@ -1,4 +1,5 @@
-import { workoutsService } from "@/api/services";
+import { sessionVersion } from "@/api/dataVersion";
+import { authService, programsService, workoutsService } from "@/api/services";
 import {
   DayWorkoutCard,
   Gap,
@@ -9,10 +10,14 @@ import {
   WeekStrip,
   WorkoutsSkeleton,
 } from "@/components";
-import { useGlobalState } from "@/components/lib";
+import { storage, useGlobalState } from "@/components/lib";
+import { LockedFooter } from "@/components/program/ProgramDayCard";
+import { useToast } from "@/components/lib/toast/ToastProvider";
 import { useFeatureGuard } from "@/hooks/useFeatureGuard";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { useSessionVersion } from "@/hooks/useSessionVersion";
 import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
-import type { AssignedWorkoutData } from "@/types";
+import type { AssignedWorkoutData, MemberProgram } from "@/types";
 import {
   getWeekDays,
   getWeekEnd,
@@ -21,6 +26,7 @@ import {
   isSameDay,
   parseFirebaseDate,
 } from "@/utils";
+import { isLockedFeedDay, parseProgress } from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -32,16 +38,28 @@ import {
   View,
 } from "react-native";
 
+// A program member's empty date may be a rest day or a day not trained.
+const PROGRAM_MEMBER_REST_TEXT =
+  "Nothing to show for this day. Recovery is part of the plan — let your body rebuild.";
+
 export default function WorkoutsScreen() {
-  const today = useMemo(() => new Date(), []);
-  const weekStart = useMemo(() => getWeekStart(today), [today]);
-  const weekEnd = useMemo(() => getWeekEnd(today), [today]);
+  // Remounting on login and logout drops the previous athlete's data.
+  const session = useSessionVersion();
+  return <WorkoutsContent key={session} />;
+}
+
+function WorkoutsContent() {
+  const [today, setToday] = useState(() => new Date());
+  const todayRef = useRef(today);
   const weekLabel = useMemo(() => getWeekLabel(today), [today]);
 
   const [weekWorkouts, setWeekWorkouts] = useState<AssignedWorkoutData[]>([]);
   const [selectedDate, setSelectedDate] = useState<Date>(today);
+  // Joined programs; null until they have loaded.
+  const [programs, setPrograms] = useState<MemberProgram[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const hasLoaded = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
 
@@ -50,33 +68,86 @@ export default function WorkoutsScreen() {
   const rawUserName = user?.nickname ?? "User";
   const userName = rawUserName.charAt(0).toUpperCase() + rawUserName.slice(1);
   const { isReady } = useFeatureGuard();
+  const { showToast } = useToast();
 
-  const navigation = useNavigation();
-  useEffect(() => {
-    navigation.setOptions({ tabBarShowFAB: weekWorkouts.length > 0 });
-  }, [weekWorkouts.length]);
+  // Moves "today" on when the date changed since the last load.
+  const syncToday = (now: Date) => {
+    const previous = todayRef.current;
+    if (isSameDay(now, previous)) return;
+    todayRef.current = now;
+    setToday(now);
+    const newWeek = getWeekStart(now).getTime() !== getWeekStart(previous).getTime();
+    setSelectedDate((selected) =>
+      newWeek || isSameDay(selected, previous) ? now : selected,
+    );
+  };
 
-  useEffect(() => {
-    if (isReady) loadWeek();
-  }, [isReady]);
-
-  const loadWeek = async () => {
+  // The header streak comes from the profile; a failure keeps the stored one.
+  const refreshProfile = async (): Promise<boolean> => {
+    const session = sessionVersion.get();
     try {
-      setLoading(true);
-      setError(null);
+      const res = await authService.getProfile();
+      // Never store the profile of a session that has ended.
+      if (!res.user || session !== sessionVersion.get()) return false;
+      await storage.set("user", res.user);
+      globalState.set("user", res.user);
+      return true;
+    } catch {
+      return false; // The week request reports connection problems.
+    }
+  };
 
-      const workoutsRes = await workoutsService.getWeekWorkouts(weekStart, weekEnd);
+  // Program days need the progress to show whether they are locked.
+  const refreshPrograms = async (): Promise<boolean> => {
+    try {
+      const res = await programsService.getMemberPrograms();
+      if (!res.success || !res.data) return false;
+      setPrograms(res.data);
+      return true;
+    } catch {
+      return false; // The last known programs stay; the next focus retries.
+    }
+  };
+
+  // Only the first load (and Try Again) shows the skeleton or the error screen;
+  // later loads keep the content on screen.
+  const loadWeek = async (): Promise<boolean> => {
+    const now = new Date();
+    syncToday(now);
+    const fail = (message: string) => {
+      if (hasLoaded.current) showToast({ type: "error", label: message });
+      else setError(message);
+    };
+    try {
+      const [workoutsRes, profileLoaded, programsLoaded] = await Promise.all([
+        workoutsService.getWeekWorkouts(getWeekStart(now), getWeekEnd(now)),
+        refreshProfile(),
+        refreshPrograms(),
+      ]);
 
       if (workoutsRes.success && workoutsRes.data) {
+        hasLoaded.current = true;
         setWeekWorkouts(workoutsRes.data);
-      } else {
-        setError(workoutsRes.message || "Failed to load workouts");
+        setError(null);
+        return profileLoaded && programsLoaded;
       }
-    } catch (err: any) {
-      setError(err.message || "Failed to load workouts");
+      fail(workoutsRes.message || "Failed to load workouts");
+      return false;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      fail(message || "Failed to load workouts");
+      return false;
     } finally {
       setLoading(false);
     }
+  };
+
+  const reload = useRefreshOnFocus(loadWeek, isReady);
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    reload();
   };
 
   const workoutStatus = (workout: AssignedWorkoutData): "completed" | "missed" | "not-started-yet" => {
@@ -85,6 +156,8 @@ export default function WorkoutsScreen() {
         ? workout.hasSubmitted
         : workout.completed;
     if (done) return "completed";
+    // Missed program days come from program progress, never from the date.
+    if (workout.source === "program") return "not-started-yet";
     const scheduled = parseFirebaseDate(workout.scheduledFor);
     if (scheduled.setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0)) return "missed";
     return "not-started-yet";
@@ -108,7 +181,7 @@ export default function WorkoutsScreen() {
   );
 
   const missedWorkouts = useMemo(() => {
-    const todayMidnight = new Date();
+    const todayMidnight = new Date(today);
     todayMidnight.setHours(0, 0, 0, 0);
     return weekWorkouts
       .filter((w) => {
@@ -122,9 +195,25 @@ export default function WorkoutsScreen() {
       .sort((a, b) =>
         parseFirebaseDate(a.scheduledFor).getTime() - parseFirebaseDate(b.scheduledFor).getTime()
       );
-  }, [weekWorkouts, selectedDate]);
+  }, [weekWorkouts, selectedDate, today]);
 
   const isToday = isSameDay(selectedDate, today);
+  const isProgramMember = !!programs && programs.length > 0;
+  // A program member is never told to join something, even with an empty week.
+  const showEmptyWeek = weekWorkouts.length === 0 && programs?.length === 0;
+
+  const showFab = !loading && !error && !showEmptyWeek;
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ tabBarShowFAB: showFab });
+  }, [navigation, showFab]);
+
+  const isLocked = (workout: AssignedWorkoutData): boolean => {
+    if (workout.source !== "program" || workout.hasSubmitted) return false;
+    const program = programs?.find((p) => p.id === workout.programId);
+    const progress = program ? parseProgress(program) : null;
+    return isLockedFeedDay(workout.dayNumber, progress, Date.now());
+  };
 
   if (loading) return <WorkoutsSkeleton userName={userName} user={user} />;
 
@@ -139,7 +228,7 @@ export default function WorkoutsScreen() {
           <Text style={styles.emptyTitle}>Something went wrong</Text>
           <Text style={styles.emptySubtext}>{error}</Text>
           <Gap size={20} />
-          <TouchableOpacity style={styles.retryButton} onPress={loadWeek}>
+          <TouchableOpacity style={styles.retryButton} onPress={retry}>
             <Ionicons name="refresh" size={16} color={Colors.primary[500]} />
             <Text style={styles.retryText}>Try Again</Text>
           </TouchableOpacity>
@@ -148,7 +237,7 @@ export default function WorkoutsScreen() {
     );
   }
 
-  if (weekWorkouts.length === 0) {
+  if (showEmptyWeek) {
     return (
       <Page showBackButton={false} scrollable={true}>
         <HeaderSection userName={userName} streakDays={user?.statsSummary.currentStreak} weekLabel={weekLabel} />
@@ -218,19 +307,29 @@ export default function WorkoutsScreen() {
       <Gap size={16} />
 
       {selectedWorkouts.length === 0 ? (
-        <DayWorkoutCard workout={null} selectedDate={selectedDate} isToday={isToday} />
+        <DayWorkoutCard
+          workout={null}
+          selectedDate={selectedDate}
+          isToday={isToday}
+          restSubtitle={isProgramMember ? PROGRAM_MEMBER_REST_TEXT : undefined}
+        />
       ) : (
-        selectedWorkouts.map((w, i) => (
-          <View key={w.id ?? i}>
-            {i > 0 && <Gap size={12} />}
-            <DayWorkoutCard
-              workout={w}
-              selectedDate={selectedDate}
-              isToday={isToday}
-              showEyebrow={i === 0}
-            />
-          </View>
-        ))
+        selectedWorkouts.map((w, i) => {
+          const locked = isLocked(w);
+          return (
+            <View key={w.id ?? i}>
+              {i > 0 && <Gap size={12} />}
+              <DayWorkoutCard
+                workout={w}
+                selectedDate={selectedDate}
+                isToday={isToday}
+                showEyebrow={i === 0}
+                statusLabel={locked ? "LOCKED" : undefined}
+                footer={locked ? <LockedFooter label="Unlocks tomorrow" /> : undefined}
+              />
+            </View>
+          );
+        })
       )}
 
       {missedWorkouts.length > 0 && (

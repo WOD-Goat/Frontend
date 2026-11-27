@@ -1,8 +1,14 @@
 import { groupsService } from "@/api/services";
 import { Gap, Page } from "@/components";
 import { useToast } from "@/components/lib/toast/ToastProvider";
+import {
+  formatDate,
+  memberDetailStyles,
+  StatCard,
+  SubmissionCard,
+} from "@/components/workouts/MemberDetailParts";
 import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
-import type { MemberDetail, MemberSubmission } from "@/types";
+import type { MemberDetail } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router, useLocalSearchParams } from "expo-router";
@@ -18,116 +24,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatResult(result: MemberSubmission["results"][number]): string {
-  if (result.weight != null && result.reps != null)
-    return `${result.weight}kg × ${result.reps}`;
-  if (result.reps != null) return `${result.reps} reps`;
-  if (result.timeInSeconds != null) {
-    const m = Math.floor(result.timeInSeconds / 60);
-    const s = result.timeInSeconds % 60;
-    return `${m}:${String(s).padStart(2, "0")}`;
-  }
-  if (result.distanceMeters != null) {
-    return result.distanceMeters >= 1000
-      ? `${(result.distanceMeters / 1000).toFixed(2)}km`
-      : `${result.distanceMeters}m`;
-  }
-  if (result.calories != null) return `${result.calories} cal`;
-  return "—";
-}
-
-function formatDate(date: Date | string): string {
-  return new Date(date).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-function StatCard({
-  icon,
-  label,
-  value,
-  color,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  color: string;
-}) {
-  return (
-    <View style={styles.statCard}>
-      <View style={[styles.statIconBg, { backgroundColor: color + "20" }]}>
-        <Ionicons name={icon as any} size={18} color={color} />
-      </View>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function getExerciseName(
-  submission: MemberSubmission,
-  r: MemberSubmission["results"][number],
-): string | null {
-  if (r.exerciseName) return r.exerciseName;
-  if (submission.wods) {
-    const wod = submission.wods[r.wodIndex];
-    const ex = wod?.exercises?.[r.exerciseIndex];
-    if (ex?.name) return ex.name;
-  }
-  return null;
-}
-
-function SubmissionCard({ submission }: { submission: MemberSubmission }) {
-  const results = submission.results.filter(
-    (r) =>
-      r.weight != null ||
-      r.reps != null ||
-      r.timeInSeconds != null ||
-      r.distanceMeters != null ||
-      r.calories != null,
-  );
-
-  return (
-    <View style={styles.submissionCard}>
-      <View style={styles.submissionHeader}>
-        <Text style={styles.submissionTitle} numberOfLines={1}>
-          {submission.workoutTitle || "Group Workout"}
-        </Text>
-        <Text style={styles.submissionDate}>
-          {formatDate(submission.scheduledFor)}
-        </Text>
-      </View>
-
-      {results.length > 0 ? (
-        <View style={styles.resultsRow}>
-          {results.map((r, i) => {
-            const exName = getExerciseName(submission, r);
-            return (
-              <View key={i} style={styles.resultChip}>
-                {exName ? (
-                  <Text style={styles.resultChipText}>
-                    <Text style={styles.resultChipLabel}>{exName}: </Text>
-                    {formatResult(r)}
-                  </Text>
-                ) : (
-                  <Text style={styles.resultChipText}>{formatResult(r)}</Text>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      ) : (
-        <Text style={styles.noResultsText}>Completed (no tracked results)</Text>
-      )}
-    </View>
-  );
-}
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
@@ -245,7 +141,7 @@ export default function MemberDetailScreen() {
   if (loading) {
     return (
       <Page showBackButton title="Athlete">
-        <View style={styles.center}>
+        <View style={memberDetailStyles.center}>
           <ActivityIndicator size="large" color={Colors.primary[500]} />
         </View>
       </Page>
@@ -255,14 +151,14 @@ export default function MemberDetailScreen() {
   if (error || !data) {
     return (
       <Page showBackButton title="Athlete">
-        <View style={styles.center}>
+        <View style={memberDetailStyles.center}>
           <Ionicons
             name="alert-circle-outline"
             size={48}
             color={Colors.error[500]}
           />
           <Gap size={12} />
-          <Text style={styles.errorText}>{error || "Member not found"}</Text>
+          <Text style={memberDetailStyles.errorText}>{error || "Member not found"}</Text>
         </View>
       </Page>
     );
@@ -287,7 +183,7 @@ export default function MemberDetailScreen() {
       headerRight={
         <TouchableOpacity
           onPress={handleRemoveMember}
-          style={styles.removeHeaderBtn}
+          style={memberDetailStyles.removeHeaderBtn}
         >
           <Ionicons
             name="person-remove-outline"
@@ -299,16 +195,16 @@ export default function MemberDetailScreen() {
     >
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* ── Profile header ─────────────────────────────── */}
-        <View style={styles.profileHeader}>
-          <View style={styles.avatarRing}>
-            <Text style={styles.avatarText}>{initials}</Text>
+        <View style={memberDetailStyles.profileHeader}>
+          <View style={memberDetailStyles.avatarRing}>
+            <Text style={memberDetailStyles.avatarText}>{initials}</Text>
           </View>
           <Gap size={12} />
-          <Text style={styles.memberName}>
+          <Text style={memberDetailStyles.memberName}>
             {member.name || member.nickname}
           </Text>
           {member.nickname && member.name && (
-            <Text style={styles.memberNickname}>@{member.nickname}</Text>
+            <Text style={memberDetailStyles.memberNickname}>@{member.nickname}</Text>
           )}
         </View>
 
@@ -466,9 +362,9 @@ export default function MemberDetailScreen() {
         <Gap size={20} />
 
         {/* ── Personal stats ──────────────────────────────── */}
-        <Text style={styles.sectionTitle}>Personal</Text>
+        <Text style={memberDetailStyles.sectionTitle}>Personal</Text>
         <Gap size={10} />
-        <View style={styles.statsRow}>
+        <View style={memberDetailStyles.statsRow}>
           <StatCard
             icon="flame"
             label="Streak"
@@ -486,28 +382,28 @@ export default function MemberDetailScreen() {
         <Gap size={20} />
 
         {/* ── Group stats ─────────────────────────────────── */}
-        <Text style={styles.sectionTitle}>In This Group</Text>
+        <Text style={memberDetailStyles.sectionTitle}>In This Group</Text>
         <Gap size={10} />
-        <View style={styles.groupStatsCard}>
-          <View style={styles.groupStatRow}>
-            <Text style={styles.groupStatLabel}>Workouts Completed</Text>
-            <Text style={styles.groupStatValue}>
+        <View style={memberDetailStyles.groupStatsCard}>
+          <View style={memberDetailStyles.groupStatRow}>
+            <Text style={memberDetailStyles.groupStatLabel}>Workouts Completed</Text>
+            <Text style={memberDetailStyles.groupStatValue}>
               {groupStats.completedWorkouts}
-              <Text style={styles.groupStatTotal}>
+              <Text style={memberDetailStyles.groupStatTotal}>
                 {" "}
                 / {groupStats.totalWorkouts}
               </Text>
             </Text>
           </View>
-          <View style={styles.progressBarBg}>
+          <View style={memberDetailStyles.progressBarBg}>
             <View
               style={[
-                styles.progressBarFill,
+                memberDetailStyles.progressBarFill,
                 { width: `${Math.min(100, groupStats.completionRate)}%` },
               ]}
             />
           </View>
-          <Text style={styles.completionRate}>
+          <Text style={memberDetailStyles.completionRate}>
             {groupStats.completionRate.toFixed(0)}% completion rate
           </Text>
         </View>
@@ -515,21 +411,27 @@ export default function MemberDetailScreen() {
         <Gap size={20} />
 
         {/* ── Recent submissions ──────────────────────────── */}
-        <Text style={styles.sectionTitle}>Recent Submissions</Text>
+        <Text style={memberDetailStyles.sectionTitle}>Recent Submissions</Text>
         <Gap size={10} />
         {recentSubmissions.length === 0 ? (
-          <View style={styles.emptyState}>
+          <View style={memberDetailStyles.emptyState}>
             <Ionicons
               name="barbell-outline"
               size={36}
               color={Colors.text.secondary}
             />
             <Gap size={8} />
-            <Text style={styles.emptyText}>No submissions yet</Text>
+            <Text style={memberDetailStyles.emptyText}>No submissions yet</Text>
           </View>
         ) : (
           recentSubmissions.map((sub, i) => (
-            <SubmissionCard key={sub.workoutId ?? i} submission={sub} />
+            <SubmissionCard
+              key={sub.workoutId ?? i}
+              title={sub.workoutTitle || "Group Workout"}
+              dateLabel={formatDate(sub.scheduledFor)}
+              results={sub.results}
+              wods={sub.wods}
+            />
           ))
         )}
 
@@ -542,183 +444,6 @@ export default function MemberDetailScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  errorText: {
-    fontFamily: FontFamilies.poppinsSemiBold,
-    fontSize: FontSizes.bodyMD,
-    color: Colors.text.secondary,
-    textAlign: "center",
-  },
-
-  // Profile header
-  profileHeader: { alignItems: "center", paddingTop: 12 },
-  avatarRing: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: Colors.primary[500] + "20",
-    borderWidth: 2,
-    borderColor: Colors.primary[500] + "50",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    fontFamily: FontFamilies.poppinsBold,
-    fontSize: responsiveSize(28),
-    color: Colors.primary[500],
-  },
-  memberName: {
-    fontFamily: FontFamilies.poppinsBold,
-    fontSize: FontSizes.headingXL,
-    color: Colors.text.primary,
-  },
-  memberNickname: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodySM,
-    color: Colors.primary[500],
-    marginTop: 2,
-  },
-
-  // Section title
-  sectionTitle: {
-    fontFamily: FontFamilies.poppinsSemiBold,
-    fontSize: FontSizes.bodyMD,
-    color: Colors.text.primary,
-  },
-
-  // Personal stats
-  statsRow: { flexDirection: "row", gap: 10 },
-  statCard: {
-    flex: 1,
-    backgroundColor: Colors.background.secondary,
-    borderRadius: 14,
-    padding: 14,
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: Colors.neutral[700],
-  },
-  statIconBg: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statValue: {
-    fontFamily: FontFamilies.poppinsBold,
-    fontSize: FontSizes.headingXL,
-    color: Colors.text.primary,
-  },
-  statLabel: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodyXS,
-    color: Colors.text.secondary,
-  },
-
-  // Group stats
-  groupStatsCard: {
-    backgroundColor: Colors.background.secondary,
-    borderRadius: 14,
-    padding: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: Colors.neutral[700],
-  },
-  groupStatRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  groupStatLabel: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodySM,
-    color: Colors.text.secondary,
-  },
-  groupStatValue: {
-    fontFamily: FontFamilies.poppinsBold,
-    fontSize: FontSizes.headingMD,
-    color: Colors.text.primary,
-  },
-  groupStatTotal: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodySM,
-    color: Colors.text.secondary,
-  },
-  progressBarBg: {
-    height: 6,
-    backgroundColor: Colors.neutral[700],
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  progressBarFill: {
-    height: 6,
-    backgroundColor: Colors.primary[500],
-    borderRadius: 3,
-  },
-  completionRate: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodyXS,
-    color: Colors.text.secondary,
-    textAlign: "right",
-  },
-
-  // Submissions
-  submissionCard: {
-    backgroundColor: Colors.background.secondary,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: Colors.neutral[700],
-    gap: 10,
-  },
-  submissionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  submissionTitle: {
-    fontFamily: FontFamilies.poppinsSemiBold,
-    fontSize: FontSizes.bodySM,
-    color: Colors.text.primary,
-    flex: 1,
-  },
-  submissionDate: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodyXS,
-    color: Colors.text.secondary,
-    marginLeft: 8,
-  },
-  resultsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  resultChip: {
-    backgroundColor: Colors.primary[500] + "15",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  resultChipText: {
-    fontFamily: FontFamilies.poppinsSemiBold,
-    fontSize: responsiveSize(11),
-    color: Colors.primary[500],
-  },
-  resultChipLabel: {
-    fontFamily: FontFamilies.poppinsRegular,
-    color: Colors.text.secondary,
-  },
-  noResultsText: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodyXS,
-    color: Colors.text.secondary,
-    fontStyle: "italic",
-  },
-
-  // Empty state
-  removeHeaderBtn: { padding: 4 },
   // Subscription
   subCard: {
     backgroundColor: Colors.background.secondary,
@@ -816,11 +541,5 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.poppinsSemiBold,
     fontSize: FontSizes.bodySM,
     color: "#000",
-  },
-  emptyState: { alignItems: "center", paddingVertical: 32 },
-  emptyText: {
-    fontFamily: FontFamilies.poppinsRegular,
-    fontSize: FontSizes.bodySM,
-    color: Colors.text.secondary,
   },
 });

@@ -1,7 +1,8 @@
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
+import { dataVersion } from "@/api/dataVersion";
 import { notificationsService } from "@/api/services/notifications";
 
 const PROJECT_ID = "fa719d32-832a-4738-987a-4744b1759dbe";
@@ -50,6 +51,16 @@ export const useNotifications = () => {
     const tokenData = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
     await notificationsService.registerToken(tokenData.data);
     registeredForUserId.current = userId;
+  }, []);
+
+  // A notification means something changed on the server: reload outdated screens.
+  useEffect(() => {
+    const received = Notifications.addNotificationReceivedListener(() => dataVersion.bump());
+    const tapped = Notifications.addNotificationResponseReceivedListener(() => dataVersion.bump());
+    return () => {
+      received.remove();
+      tapped.remove();
+    };
   }, []);
 
   return { registerForPushNotifications };

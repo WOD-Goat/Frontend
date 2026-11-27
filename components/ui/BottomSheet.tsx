@@ -20,6 +20,8 @@ interface BottomSheetProps {
   maxHeight?: DimensionValue;
   minHeight?: DimensionValue;
   height?: DimensionValue;
+  /** Pinned under the scrollable content, so it stays visible. */
+  footer?: React.ReactNode;
 }
 
 export function BottomSheet({
@@ -30,6 +32,7 @@ export function BottomSheet({
   maxHeight = "85%",
   minHeight = "50%",
   height,
+  footer,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
   return (
@@ -63,12 +66,14 @@ export function BottomSheet({
         <ScrollView
           contentContainerStyle={[
             styles.bottomSheetContent,
-            { paddingBottom: (insets.bottom ?? 0) + 20 },
+            { paddingBottom: footer ? 0 : (insets.bottom ?? 0) + 20 },
           ]}
           keyboardShouldPersistTaps="handled"
         >
           {children}
         </ScrollView>
+
+        {footer}
       </View>
     </RNBottomSheet>
   );

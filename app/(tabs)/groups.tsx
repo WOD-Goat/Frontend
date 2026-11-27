@@ -4,10 +4,18 @@ import { useGlobalState } from "@/components/lib";
 import { useToast } from "@/components/lib/toast/ToastProvider";
 import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
 import { useFeatureGuard } from "@/hooks/useFeatureGuard";
-import type { Group, MemberProgram } from "@/types";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { useSessionVersion } from "@/hooks/useSessionVersion";
+import type { AdminProgram, Group, MemberProgram } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { parseFirebaseDate } from "@/utils";
+import {
+  formatStartDate,
+  isNotStarted,
+  parseProgress,
+  startDateFromUnlock,
+} from "@/utils/programDays";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -135,17 +143,43 @@ function GroupCard({ group }: { group: Group & { isAdmin: boolean } }) {
   );
 }
 
-function ProgramCard({ program }: { program: MemberProgram }) {
+/** `view` tells the program screen which layout to show while it loads. */
+function openProgram(id: string, view?: "admin" | "adminMember") {
+  router.push({ pathname: "/program/[id]", params: view ? { id, view } : { id } });
+}
+
+/** A program the user administers, joined as an athlete, or both. */
+function ProgramCard({
+  program,
+  membership,
+}: {
+  program: AdminProgram | MemberProgram;
+  /** Set when the user joined the program; only then is progress shown. */
+  membership?: MemberProgram;
+}) {
+  const admin = "memberCount" in program ? program : undefined;
+  let view: "admin" | "adminMember" | undefined;
+  if (admin) view = membership ? "adminMember" : "admin";
   const initials = program.name
     .trim()
     .split(/\s+/)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("")
     .slice(0, 3);
-  const progressPct = Math.min(100, Math.max(0, Math.round((program.currentDayNumber / program.durationDays) * 100)));
+  const progress = membership ? parseProgress(membership) : null;
+  const progressPct = Math.min(100, Math.max(0, progress?.progressPct ?? 0));
+  const missedCount = progress?.missedCount ?? 0;
+  let dayLabel: string | null = null;
+  if (membership) {
+    dayLabel = `Day ${membership.currentDayNumber}/${membership.durationDays}`;
+    if (membership.isComplete) dayLabel = "Completed";
+    else if (progress && isNotStarted(progress) && progress.nextUnlockAt) {
+      dayLabel = `Starts ${formatStartDate(startDateFromUnlock(progress.nextUnlockAt))}`;
+    }
+  }
 
   return (
-    <Pressable style={styles.groupCard} onPress={() => router.push(`/program/${program.id}` as any)}>
+    <Pressable style={styles.groupCard} onPress={() => openProgram(program.id, view)}>
       <View style={[styles.groupAvatar, styles.programAvatar]}>
         <Text style={styles.groupAvatarText}>{initials}</Text>
       </View>
@@ -158,18 +192,54 @@ function ProgramCard({ program }: { program: MemberProgram }) {
             <Ionicons name="calendar" size={10} color={Colors.primary[500]} />
             <Text style={styles.adminBadgeText}>Program</Text>
           </View>
+          {admin && (
+            <View style={styles.adminBadge}>
+              <Ionicons name="star" size={10} color={Colors.primary[500]} />
+              <Text style={styles.adminBadgeText}>Admin</Text>
+            </View>
+          )}
         </View>
         <View style={styles.statPills}>
-          <View style={styles.statPill}>
-            <Ionicons name="flame-outline" size={11} color={Colors.text.secondary} />
-            <Text style={styles.statPillText}>
-              {program.isComplete ? "Completed" : `Day ${program.currentDayNumber}/${program.durationDays}`}
-            </Text>
+          {admin && (
+            <>
+              <View style={styles.statPill}>
+                <Ionicons name="people" size={11} color={Colors.text.secondary} />
+                <Text style={styles.statPillText}>
+                  {admin.memberCount} Athlete{admin.memberCount !== 1 ? "s" : ""}
+                </Text>
+              </View>
+              <View style={styles.statPill}>
+                <Ionicons name="calendar-outline" size={11} color={Colors.text.secondary} />
+                <Text style={styles.statPillText}>
+                  {admin.durationDays} day{admin.durationDays !== 1 ? "s" : ""}
+                </Text>
+              </View>
+            </>
+          )}
+          {dayLabel && (
+            <View style={styles.statPill}>
+              <Ionicons name="flame-outline" size={11} color={Colors.text.secondary} />
+              <Text style={styles.statPillText}>{dayLabel}</Text>
+            </View>
+          )}
+          {progress && (
+            <View style={styles.statPill}>
+              <Ionicons name="stats-chart-outline" size={11} color={Colors.text.secondary} />
+              <Text style={styles.statPillText}>{progressPct}%</Text>
+            </View>
+          )}
+          {missedCount > 0 && (
+            <View style={styles.statPill}>
+              <Ionicons name="close-circle-outline" size={11} color={Colors.error[500]} />
+              <Text style={styles.statPillText}>{missedCount} missed</Text>
+            </View>
+          )}
+        </View>
+        {membership && (
+          <View style={styles.programProgressTrack}>
+            <View style={[styles.programProgressFill, { width: `${progressPct}%` }]} />
           </View>
-        </View>
-        <View style={styles.programProgressTrack}>
-          <View style={[styles.programProgressFill, { width: `${progressPct}%` }]} />
-        </View>
+        )}
       </View>
       <Ionicons name="chevron-forward" size={16} color={Colors.neutral[600]} />
     </Pressable>
@@ -181,7 +251,7 @@ function LockedGroupCard({
   hint,
   onUpgrade,
 }: {
-  group: Group & { isAdmin: boolean };
+  group: { name: string };
   hint: string;
   onUpgrade: () => void;
 }) {
@@ -239,7 +309,12 @@ const FILTER_TABS: { key: FilterType; label: string; icon: any }[] = [
 
 type ListItem =
   | { kind: "group"; id: string; group: Group & { isAdmin: boolean } }
-  | { kind: "program"; id: string; program: MemberProgram };
+  | {
+      kind: "program";
+      id: string;
+      program: AdminProgram | MemberProgram;
+      membership?: MemberProgram;
+    };
 
 // Bounds the "fetch everything" backend read — real infinite scroll isn't wired
 // up here yet since the groupJoinMax lock logic below depends on having the
@@ -247,13 +322,22 @@ type ListItem =
 const GROUPS_FETCH_LIMIT = 100;
 
 export default function GroupsScreen() {
+  // Remounting on login and logout drops the previous athlete's data.
+  const session = useSessionVersion();
+  return <GroupsContent key={session} />;
+}
+
+function GroupsContent() {
   const [allGroups, setAllGroups] = useState<(Group & { isAdmin: boolean })[]>([]);
   const [programs, setPrograms] = useState<MemberProgram[]>([]);
+  const [adminPrograms, setAdminPrograms] = useState<AdminProgram[]>([]);
   const [loading, setLoading] = useState(true);
+  const hasLoaded = useRef(false);
   const [filter, setFilter] = useState<FilterType>("all");
   const { showToast } = useToast();
   const globalState = useGlobalState();
   const currentUid = globalState.get("user")?.uid;
+  const isCoach = globalState.get("user")?.userType === "coach";
   const { guard, guardLimit, canAccess, withinLimit, coachSuspensionReason } = useFeatureGuard();
 
   const filterScales = useRef(
@@ -272,33 +356,57 @@ export default function GroupsScreen() {
     });
   };
 
-  useEffect(() => {
-    loadGroups();
-  }, []);
-
-  const loadGroups = async () => {
+  // The skeleton shows only until the first load; later loads keep the list.
+  const loadGroups = async (): Promise<boolean> => {
     try {
-      setLoading(true);
-      const [myRes, memberRes, programsRes] = await Promise.all([
+      const [myRes, memberRes, programsRes, myProgramsRes] = await Promise.all([
         groupsService.getMyGroups(GROUPS_FETCH_LIMIT),
         groupsService.getMemberGroups(GROUPS_FETCH_LIMIT),
         programsService.getMemberPrograms(),
+        // Only coaches pay for the programs they administer.
+        isCoach ? programsService.getMyPrograms() : null,
       ]);
 const myGroups = (myRes.success ? myRes.data ?? [] : []).map((g) => ({ ...g, isAdmin: true }));
       const joinedGroups = (memberRes.success ? memberRes.data ?? [] : [])
         .filter((g) => g.createdBy !== currentUid)
         .map((g) => ({ ...g, isAdmin: false }));
-      setAllGroups([...myGroups, ...joinedGroups]);
-      setPrograms(programsRes.success ? programsRes.data ?? [] : []);
-      if (!myRes.success || !memberRes.success) {
-        showToast({ type: "error", label: "Failed to load some groups" });
+      const groupsLoaded = myRes.success && memberRes.success;
+      // A failed reload must not replace what is already on screen.
+      if (groupsLoaded || !hasLoaded.current) {
+        setAllGroups([...myGroups, ...joinedGroups]);
       }
+      if (programsRes.success || !hasLoaded.current) {
+        setPrograms(programsRes.success ? programsRes.data ?? [] : []);
+      }
+      const myProgramsLoaded = myProgramsRes?.success ?? true;
+      if (myProgramsLoaded || !hasLoaded.current) {
+        setAdminPrograms(myProgramsRes?.success ? myProgramsRes.data ?? [] : []);
+      }
+      const allLoaded = groupsLoaded && programsRes.success && myProgramsLoaded;
+      if (allLoaded) hasLoaded.current = true;
+      if (!groupsLoaded) {
+        showToast({ type: "error", label: "Failed to load some groups" });
+      } else if (!myProgramsLoaded) {
+        showToast({ type: "error", label: "Failed to load some programs" });
+      }
+      return allLoaded;
     } catch (err: any) {
       showToast({ type: "error", label: err.message || "Failed to load groups" });
+      return false;
     } finally {
       setLoading(false);
     }
   };
+
+  const forceReload = useRefreshOnFocus(loadGroups);
+
+  // A profile refresh can turn the user into a coach after the first load.
+  const loadedAsCoach = useRef(isCoach);
+  useEffect(() => {
+    if (loadedAsCoach.current === isCoach) return;
+    loadedAsCoach.current = isCoach;
+    forceReload();
+  }, [isCoach, forceReload]);
 
   // Determine which joined groups are over the plan limit.
   // Sort by createdAt ascending so the oldest (first joined) stays accessible.
@@ -314,8 +422,29 @@ const myGroups = (myRes.success ? myRes.data ?? [] : []).map((g) => ({ ...g, isA
       .map((g) => g.id),
   );
 
+  // A program the user administers and also joined is listed once, as admin.
+  // Without coach access the athlete card stays, so a joined program is never locked.
+  const membershipById = new Map(programs.map((p) => [p.id, p]));
+  const listedAdminPrograms = (isCoach ? adminPrograms : []).filter(
+    (p) => canAccess("createGroup") || !membershipById.has(p.id),
+  );
+  const listedAdminIds = new Set(listedAdminPrograms.map((p) => p.id));
+
   const combinedItems: ListItem[] = [
-    ...programs.map((program): ListItem => ({ kind: "program", id: `program-${program.id}`, program })),
+    ...listedAdminPrograms.map((program): ListItem => ({
+      kind: "program",
+      id: `program-${program.id}`,
+      program,
+      membership: membershipById.get(program.id),
+    })),
+    ...programs
+      .filter((program) => !listedAdminIds.has(program.id))
+      .map((program): ListItem => ({
+        kind: "program",
+        id: `program-${program.id}`,
+        program,
+        membership: program,
+      })),
     ...allGroups.map((group): ListItem => ({ kind: "group", id: `group-${group.id}`, group })),
   ];
 
@@ -323,6 +452,13 @@ const myGroups = (myRes.success ? myRes.data ?? [] : []).map((g) => ({ ...g, isA
     if (filter === "all") return true;
     return filter === "programs" ? item.kind === "program" : item.kind === "group";
   });
+
+  const coachLockedHint =
+    coachSuspensionReason === 'expired'
+      ? "Subscription expired — contact WODGoat team to resubscribe"
+      : coachSuspensionReason === 'admin'
+      ? "Account suspended — contact WODGoat team"
+      : "Coach feature — apply from your profile";
 
   return (
     <Page showBackButton={false}>
@@ -408,7 +544,19 @@ const myGroups = (myRes.success ? myRes.data ?? [] : []).map((g) => ({ ...g, isA
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             if (item.kind === "program") {
-              return <ProgramCard program={item.program} />;
+              const { program, membership } = item;
+              if ("memberCount" in program && !canAccess("createGroup")) {
+                return (
+                  <LockedGroupCard
+                    group={program}
+                    hint={coachLockedHint}
+                    onUpgrade={() =>
+                      guard("createGroup", () => openProgram(program.id, "admin"))
+                    }
+                  />
+                );
+              }
+              return <ProgramCard program={program} membership={membership} />;
             }
             const group = item.group;
             if (!group.isAdmin && lockedJoinedIds.has(group.id)) {
@@ -428,13 +576,7 @@ const myGroups = (myRes.success ? myRes.data ?? [] : []).map((g) => ({ ...g, isA
               return (
                 <LockedGroupCard
                   group={group}
-                  hint={
-                    coachSuspensionReason === 'expired'
-                      ? "Subscription expired — contact WODGoat team to resubscribe"
-                      : coachSuspensionReason === 'admin'
-                      ? "Account suspended — contact WODGoat team"
-                      : "Coach feature — apply from your profile"
-                  }
+                  hint={coachLockedHint}
                   onUpgrade={() =>
                     guard("createGroup", () => router.push(`/group/${group.id}`))
                   }

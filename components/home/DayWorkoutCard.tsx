@@ -3,6 +3,7 @@ import type { AssignedWorkoutData } from "@/types";
 import { parseFirebaseDate } from "@/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 interface DayWorkoutCardProps {
@@ -10,6 +11,14 @@ interface DayWorkoutCardProps {
   selectedDate: Date;
   isToday: boolean;
   showEyebrow?: boolean;
+  /** Replaces the color derived from `scheduledFor` (program screen). */
+  accentColor?: string;
+  /** Replaces the "View details" footer. */
+  footer?: ReactNode;
+  /** Replaces the status text in the eyebrow. */
+  statusLabel?: string;
+  /** Replaces the text of the rest day card. */
+  restSubtitle?: string;
 }
 
 type WorkoutStatus = "not-started-yet" | "completed" | "missed";
@@ -26,6 +35,8 @@ function getStatus(workout: AssignedWorkoutData): WorkoutStatus {
       ? workout.hasSubmitted
       : workout.completed;
   if (done) return "completed";
+  // Missed program days come from program progress, never from the date.
+  if (workout.source === "program") return "not-started-yet";
   const scheduled = parseFirebaseDate(workout.scheduledFor);
   if (scheduled.setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0)) return "missed";
   return "not-started-yet";
@@ -45,7 +56,16 @@ function isBodyLong(workout: AssignedWorkoutData, wodIndex: number): boolean {
   return wod.exercises.length > 5;
 }
 
-export default function DayWorkoutCard({ workout, selectedDate, isToday, showEyebrow = true }: DayWorkoutCardProps) {
+export default function DayWorkoutCard({
+  workout,
+  selectedDate,
+  isToday,
+  showEyebrow = true,
+  accentColor,
+  footer,
+  statusLabel,
+  restSubtitle = "No workout scheduled. Recovery is part of the plan — let your body rebuild.",
+}: DayWorkoutCardProps) {
   const dayLabel = isToday
     ? "Today"
     : selectedDate.toLocaleDateString("en-US", { weekday: "long" });
@@ -75,9 +95,7 @@ export default function DayWorkoutCard({ workout, selectedDate, isToday, showEye
           </View>
 
           <Text style={styles.restTitle}>Rest day</Text>
-          <Text style={styles.restSubtitle}>
-            No workout scheduled. Recovery is part of the plan — let your body rebuild.
-          </Text>
+          <Text style={styles.restSubtitle}>{restSubtitle}</Text>
 
           {/* Suggestion chips */}
           <View style={styles.chipsRow}>
@@ -94,7 +112,7 @@ export default function DayWorkoutCard({ workout, selectedDate, isToday, showEye
 
   const status = getStatus(workout);
   const statusCfg = STATUS_CONFIG[status];
-  const sc = statusCfg.color;
+  const sc = accentColor ?? statusCfg.color;
   const visibleWods = workout.wods.slice(0, 2);
   const extraCount = workout.wods.length - 2;
   const sourceLabel =
@@ -115,6 +133,7 @@ export default function DayWorkoutCard({ workout, selectedDate, isToday, showEye
   };
 
   const cardBorderColor =
+    accentColor ? accentColor + "55" :
     status === "completed" ? Colors.success[500] + "55" :
     status === "missed"    ? Colors.error[500]   + "55" :
     "rgba(255,106,26,0.42)";
@@ -127,7 +146,7 @@ export default function DayWorkoutCard({ workout, selectedDate, isToday, showEye
             {dayLabel} · <Text style={styles.eyebrowDate}>{dateLabel}</Text>
           </Text>
           <View style={[styles.statusPill, { backgroundColor: sc + "20" }]}>
-            <Text style={[styles.statusText, { color: sc }]}>{statusCfg.label}</Text>
+            <Text style={[styles.statusText, { color: sc }]}>{statusLabel ?? statusCfg.label}</Text>
           </View>
         </View>
       )}
@@ -182,10 +201,12 @@ export default function DayWorkoutCard({ workout, selectedDate, isToday, showEye
         )}
 
         {/* View details footer */}
-        <View style={[styles.footer, { borderTopColor: sc + "30" }]}>
-          <Text style={[styles.footerText, { color: sc }]}>View details</Text>
-          <Ionicons name="chevron-forward" size={13} color={sc} />
-        </View>
+        {footer ?? (
+          <View style={[styles.footer, { borderTopColor: sc + "30" }]}>
+            <Text style={[styles.footerText, { color: sc }]}>View details</Text>
+            <Ionicons name="chevron-forward" size={13} color={sc} />
+          </View>
+        )}
       </Pressable>
     </View>
   );
@@ -363,3 +384,6 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.bodyXS,
   },
 });
+
+/** For loading placeholders that mirror this card. */
+export { styles as dayWorkoutCardStyles };

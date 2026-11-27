@@ -1,7 +1,10 @@
 import { storage } from "@/components/lib/storage";
 import type { RefreshTokenResponse } from "@/types/auth";
 import type { ApiResponse } from "@/types/common";
+import { isDataChange } from "@/utils/dataFreshness";
+import { dataVersion, sessionVersion } from "./dataVersion";
 import { API_ENDPOINTS } from "./endpoints";
+import { ApiError } from "./errors";
 
 // Set EXPO_PUBLIC_API_URL in .env (local) or EAS env (builds). Falls back to production.
 const API_BASE_URL = (
@@ -9,6 +12,15 @@ const API_BASE_URL = (
 ).replace(/\/+$/, "");
 const ACCESS_TOKEN_KEY = "access_token";
 const REFRESH_TOKEN_KEY = "refresh_token";
+// Non-GET requests that change nothing the screens show.
+const NON_DATA_ENDPOINTS: readonly string[] = [
+  API_ENDPOINTS.AUTH.LOGIN,
+  API_ENDPOINTS.AUTH.REGISTER,
+  API_ENDPOINTS.AUTH.LOGOUT,
+  API_ENDPOINTS.NOTIFICATIONS.REGISTER_TOKEN, // same path deletes the token
+  API_ENDPOINTS.AI.PARSE_WORKOUT,
+  API_ENDPOINTS.AI.FORMAT_WORKOUT,
+];
 
 export class ApiClient {
   private baseURL: string;
@@ -51,6 +63,7 @@ export class ApiClient {
       ]);
       this.accessToken = accessToken;
       this.refreshToken = refreshToken;
+      sessionVersion.bump();
     } catch (error) {
       console.error("Failed to save tokens to storage:", error);
     }
@@ -88,6 +101,7 @@ export class ApiClient {
     }
     this.accessToken = null;
     this.refreshToken = null;
+    sessionVersion.bump();
   }
 
   // Returns 'success' when the access token was refreshed, 'invalid' when the
@@ -184,8 +198,12 @@ export class ApiClient {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message || `HTTP error! status: ${response.status}`,
+        const { message, code, ...extra } = data;
+        throw new ApiError(
+          message || `HTTP error! status: ${response.status}`,
+          response.status,
+          typeof code === "string" ? code : undefined,
+          extra,
         );
       }
 
@@ -223,7 +241,13 @@ export class ApiClient {
         }
       }
 
+      if (error instanceof ApiError) throw error;
       throw new Error(error instanceof Error ? error.message : "Network error");
+    } finally {
+      // Also after a failure: a rejected write can still have changed data.
+      if (isDataChange(options.method, endpoint, NON_DATA_ENDPOINTS)) {
+        dataVersion.bump();
+      }
     }
   }
 
@@ -241,6 +265,13 @@ export class ApiClient {
   async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, {
       method: "PUT",
+      body: data ? JSON.stringify(data) : undefined,
+    });
+  }
+
+  async patch<T>(endpoint: string, data?: unknown): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      method: "PATCH",
       body: data ? JSON.stringify(data) : undefined,
     });
   }

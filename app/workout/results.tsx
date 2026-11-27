@@ -1,3 +1,4 @@
+import { ApiError } from "@/api/errors";
 import { authService, groupsService, programsService, workoutsService } from "@/api/services";
 import {
   BottomSheetSelect,
@@ -18,10 +19,12 @@ import type {
   TrackingType,
   WODData,
 } from "@/types";
+import { getSubmitMessage, parseProgress } from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -47,6 +50,9 @@ interface ResultEntry {
   distanceKm: string;
   calories: string;
 }
+
+// Submit refusals that mean this day cannot be saved from here.
+const DAY_REFUSAL_CODES = ["LOCKED", "NOT_CURRENT_DAY", "NOT_STARTED"];
 
 const exerciseMap = new Map(
   (standardExercises as StandardExercise[]).map((e) => [e.id, e]),
@@ -93,6 +99,8 @@ export default function PRsScreen() {
   ]);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Blocks a second submit before the disabled state is rendered.
+  const inFlight = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
   const commentCardY = useRef(0);
@@ -234,48 +242,99 @@ export default function PRsScreen() {
     router.replace("/(tabs)");
   };
 
-  const refreshProfile = async () => {
-    const res = await authService.getProfile();
-    await storage.set("user", res.user);
-    globalState.set("user", res.user);
+  const backToProgram = () => {
+    router.dismissAll();
+    router.push({ pathname: "/program/[id]", params: { id: programId } });
   };
 
-  const handleSkip = async () => {
-    const trimmedComment = comment.trim() || null;
+  // Runs after a saved workout, so a failure here must stay silent.
+  const refreshProfile = async () => {
     try {
-      setSubmitting(true);
-      if (type === "group") {
-        await groupsService.submitGroupWorkout(
-          groupId,
-          resolvedWorkoutId,
-          [],
-          trimmedComment,
-        );
-      } else if (type === "program") {
-        await programsService.submitProgramWorkout(
-          programId,
-          resolvedWorkoutId,
-          [],
-          trimmedComment,
-        );
-      } else {
-        await workoutsService.completeWorkout(
-          resolvedWorkoutId,
-          [],
-          trimmedComment,
-        );
-        await refreshProfile();
-      }
-      navigateHome();
-    } catch (err: any) {
-      showToast({
-        type: "error",
-        label: err.message || "Failed to complete workout",
-      });
-    } finally {
-      setSubmitting(false);
+      const res = await authService.getProfile();
+      if (!res.user) return;
+      await storage.set("user", res.user);
+      globalState.set("user", res.user);
+    } catch {
+      // The stored profile stays until the next refresh.
     }
   };
+
+  const readProgramMessage = async () => {
+    try {
+      const res = await programsService.getProgramWorkout(programId, resolvedWorkoutId);
+      return getSubmitMessage(parseProgress(res.data?.progress ?? {}));
+    } catch {
+      return getSubmitMessage(null);
+    }
+  };
+
+  const sendResults = (data: ResultData[]) => {
+    const trimmedComment = comment.trim() || null;
+    if (type === "group") {
+      return groupsService.submitGroupWorkout(groupId, resolvedWorkoutId, data, trimmedComment);
+    }
+    if (type === "program") {
+      return programsService.submitProgramWorkout(programId, resolvedWorkoutId, data, trimmedComment);
+    }
+    return workoutsService.completeWorkout(resolvedWorkoutId, data, trimmedComment);
+  };
+
+  /** Returns true when the error ends this screen. */
+  const handleProgramRefusal = (err: unknown): boolean => {
+    if (type !== "program" || !(err instanceof ApiError) || !err.code) return false;
+    if (err.code === "ALREADY_SUBMITTED") {
+      showToast({ type: "success", label: "You already submitted this workout" });
+      refreshProfile();
+      navigateHome();
+      return true;
+    }
+    if (DAY_REFUSAL_CODES.includes(err.code)) {
+      Alert.alert(
+        "Workout not saved",
+        err.message,
+        [{ text: "Back to program", onPress: backToProgram }],
+        { cancelable: false },
+      );
+      return true;
+    }
+    return false;
+  };
+
+  const submit = async (data: ResultData[], successLabel: string | null, failureLabel: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    // Stays blocked once the screen is on its way out.
+    let finished = false;
+    try {
+      const response = await sendResults(data);
+      if (!response.success) {
+        showToast({ type: "error", label: response.message || failureLabel });
+        return;
+      }
+      finished = true;
+      const [programMessage] = await Promise.all([
+        type === "program" ? readProgramMessage() : null,
+        refreshProfile(),
+      ]);
+      const label = programMessage ?? successLabel;
+      if (label) showToast({ type: "success", label });
+      navigateHome();
+    } catch (err) {
+      finished = handleProgramRefusal(err);
+      if (!finished) {
+        const message = err instanceof Error ? err.message : "";
+        showToast({ type: "error", label: message || failureLabel });
+      }
+    } finally {
+      if (!finished) {
+        inFlight.current = false;
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleSkip = () => submit([], null, "Failed to complete workout");
 
   const hasAnyInput = () => {
     if (isRaw) {
@@ -301,52 +360,12 @@ export default function PRsScreen() {
     );
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!hasAnyInput()) {
       handleSkip();
       return;
     }
-    const trimmedComment = comment.trim() || null;
-    try {
-      setSubmitting(true);
-      const formattedResults = formatResults();
-      let response;
-      if (type === "group") {
-        response = await groupsService.submitGroupWorkout(
-          groupId,
-          resolvedWorkoutId,
-          formattedResults,
-          trimmedComment,
-        );
-      } else if (type === "program") {
-        response = await programsService.submitProgramWorkout(
-          programId,
-          resolvedWorkoutId,
-          formattedResults,
-          trimmedComment,
-        );
-      } else {
-        response = await workoutsService.completeWorkout(
-          resolvedWorkoutId,
-          formattedResults,
-          trimmedComment,
-        );
-        if (response.success) await refreshProfile();
-      }
-      if (response.success) {
-        showToast({ type: "success", label: "PRs saved!" });
-        navigateHome();
-      } else {
-        showToast({
-          type: "error",
-          label: (response as any).message || "Failed to save",
-        });
-      }
-    } catch (err: any) {
-      showToast({ type: "error", label: err.message || "Failed to save PRs" });
-    } finally {
-      setSubmitting(false);
-    }
+    submit(formatResults(), "PRs saved!", "Failed to save PRs");
   };
 
   // ── input fields ────────────────────────────────────────────────────────────

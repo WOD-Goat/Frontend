@@ -73,6 +73,7 @@ export const API_ENDPOINTS = {
     LOOKUP_BY_CODE: (code: string) => `/api/programs/by-code/${code}`,
     JOIN: "/api/programs/join",
     GET_MEMBER_PROGRAMS: "/api/programs/member-programs",
+    GET_MY_PROGRAMS: "/api/programs/my-programs",
     GET_BY_ID: (id: string) => `/api/programs/${id}`,
     GET_WORKOUTS: (id: string) => `/api/programs/${id}/workouts`,
     GET_WORKOUT: (id: string, workoutId: string) =>
@@ -80,6 +81,13 @@ export const API_ENDPOINTS = {
     SUBMIT_WORKOUT: (id: string, workoutId: string) =>
       `/api/programs/${id}/workouts/${workoutId}/submit`,
     LEAVE: (id: string, userId: string) => `/api/programs/${id}/members/${userId}`,
+    GET_MEMBERS: (id: string) => `/api/programs/${id}/members`,
+    GET_MEMBER: (id: string, userId: string) => `/api/programs/${id}/members/${userId}`,
+    GENERATE_CODE: (id: string) => `/api/programs/${id}/generate-code`,
+    LEADERBOARD: (id: string, workoutId: string) =>
+      `/api/programs/${id}/workouts/${workoutId}/leaderboard`,
+    SKIP: (id: string) => `/api/programs/${id}/skip`,
+    START_DATE: (id: string) => `/api/programs/${id}/start-date`,
   },
   APP: {
     VERSION: '/api/app/version',

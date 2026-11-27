@@ -394,7 +394,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 | **Test ID** | TC-GRP-003 |
 | **Feature Area** | Create Group — Feature Gate (Free Tier) |
 | **Steps** | 1. Log in as a Free tier user. 2. Tap the **+** FAB on the Groups tab. |
-| **Expected Result** | The paywall screen appears — creating groups requires Coach Pro. |
+| **Expected Result** | A **Coach Feature** message appears. No create menu opens. |
 | **Pass/Fail** | |
 
 #### TC-GRP-004
@@ -403,7 +403,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 | **Test ID** | TC-GRP-004 |
 | **Feature Area** | Create Group — Feature Gate (Athlete Pro) |
 | **Steps** | 1. Log in as an Athlete Pro user. 2. Tap the **+** FAB on the Groups tab. |
-| **Expected Result** | The paywall screen appears — creating groups requires Coach Pro, not just Athlete Pro. |
+| **Expected Result** | A **Coach Feature** message appears — creating groups requires a coach account, not just Athlete Pro. No create menu opens. |
 | **Pass/Fail** | |
 
 #### TC-GRP-005
@@ -411,7 +411,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 |-------|--------|
 | **Test ID** | TC-GRP-005 |
 | **Feature Area** | Create Group — Coach Pro |
-| **Steps** | 1. Log in as a Coach Pro user. 2. Tap **+** FAB on Groups tab. 3. Enter a group name and description. 4. Tap **Create**. |
+| **Steps** | 1. Log in as a Coach Pro user. 2. Tap **+** FAB on Groups tab. 3. In the **Create** sheet tap **Create group**. 4. Enter a group name and description. 5. Tap **Create**. |
 | **Expected Result** | Group is created with a unique 6-character code. It appears in the Groups list with an Admin badge. |
 | **Pass/Fail** | |
 
@@ -614,6 +614,498 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 
 ---
 
+### 3.7 Programs (program screen)
+
+#### TC-PRG-001
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-001 |
+| **Feature Area** | Program Screen: Loading, error and retry |
+| **Steps** | 1. Turn the network off. 2. Open a joined program. 3. Turn the network on and tap **Try again**. |
+| **Expected Result** | While loading, a skeleton with the same layout as the screen shows (back button, header, progress card, week navigator, seven day chips, day line, workout card) and nothing noticeably jumps when data arrives (a program description or **Change start date** button can add height). Offline shows a message with **Try again**; retry loads the program. A program with no workouts shows an empty message. |
+| **Pass/Fail** | |
+
+#### TC-PRG-002
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-002 |
+| **Feature Area** | Program Screen: Progress card |
+| **Steps** | 1. Open a joined program that has started. |
+| **Expected Result** | "Day N of D", the progress percentage and "X done · Y missed · Consistency Z%" ("-" when nothing is done or missed yet). A finished program with missed days shows "Program complete" and less than 100%. |
+| **Pass/Fail** | |
+
+#### TC-PRG-003
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-003 |
+| **Feature Area** | Program Screen: Day chips and current day |
+| **Steps** | 1. Open a program. 2. Move between weeks and tap days. |
+| **Expected Result** | The current day is highlighted. Done days show a check, missed days a red dot, a locked current day a lock, days without a workout REST. Every day can be viewed. A finished program opens on the last week. |
+| **Pass/Fail** | |
+
+#### TC-PRG-004
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-004 |
+| **Feature Area** | Program Screen: Current day, unlocked |
+| **Steps** | 1. Open a program whose current day is a workout that can be done now. |
+| **Expected Result** | "DAY N · TODAY" above the standard workout card with a **View details** footer; tapping the card opens the workout. There is no **Start workout** button and no skip button. |
+| **Pass/Fail** | |
+
+#### TC-PRG-005
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-005 |
+| **Feature Area** | Program Screen: Current day, locked |
+| **Steps** | 1. Complete a program day. 2. Return to the program screen. |
+| **Expected Result** | The next day shows "DAY N · UNLOCKS TOMORROW", a countdown "Opens in Xh Ym" and **View details**. The countdown decreases while the screen is open. |
+| **Pass/Fail** | |
+
+#### TC-PRG-006
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-006 |
+| **Feature Area** | Program Screen: Rest day |
+| **Steps** | 1. Open a program whose current day has no workout. 2. Also view a past rest day. |
+| **Expected Result** | "DAY N · REST DAY", "Recover well.". "Next workout opens tomorrow." shows only on the current rest day when it is not locked and the next day has a workout. |
+| **Pass/Fail** | |
+
+#### TC-PRG-007
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-007 |
+| **Feature Area** | Program Screen: Missed, done and upcoming days |
+| **Steps** | 1. View a missed, a completed and a future workout day. |
+| **Expected Result** | "DAY N · MISSED", "DAY N · DONE" and "DAY N · UPCOMING" with **View details**. Only the future workout day has the small **Skip to this day** button, on the right of the day line. |
+| **Pass/Fail** | |
+
+#### TC-PRG-008
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-008 |
+| **Feature Area** | Program Screen: Not started and change start date |
+| **Steps** | 1. Join a program with a future start date. 2. Open it. 3. Tap **Change start date**, pick another date. 4. Repeat and cancel the picker. |
+| **Expected Result** | "Starts <weekday, d MMM>" with 0%, day 1 is "DAY 1 · OPENS <date>", no skip button on any day. The new date shows after saving with a success message; cancelling changes nothing. Choosing today starts the program and removes the button. |
+| **Pass/Fail** | |
+
+#### TC-PRG-009
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-009 |
+| **Feature Area** | Program Screen: Start date refused |
+| **Steps** | 1. Open a not-started program. 2. Make the start date pass (or start it from another device). 3. Try to change the date. |
+| **Expected Result** | An error message is shown and the screen refreshes. |
+| **Pass/Fail** | |
+
+#### TC-PRG-010
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-010 |
+| **Feature Area** | Program Screen: Skip sheet |
+| **Steps** | 1. Select a future workout day. 2. Tap **Skip to this day**. 3. Tap the whole checkbox row on and off. 4. Close with the X, then with the backdrop. 5. Reopen. |
+| **Expected Result** | Sheet titled "Skip Workout Days" with the X on the right. A highlighted warning shows how many workouts will be skipped with their day numbers (check none, one and many), that they count as missed, and "You will be on Day N" with "It unlocks tomorrow" or "It opens today". A rest-day note shows only when rest days are passed. No reason field and no Cancel button. **Skip to Day N** is greyed out until the box is ticked, and the box is unticked on every opening. |
+| **Pass/Fail** | |
+
+#### TC-PRG-011
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-011 |
+| **Feature Area** | Program Screen: Skip confirm |
+| **Steps** | 1. Open the skip sheet and tick the box. 2. Tap **Skip to Day N** twice quickly. |
+| **Expected Result** | A spinner shows, one skip happens, the sheet closes, "Skipped to day N" appears, day N is selected and skipped workout days show as missed. |
+| **Pass/Fail** | |
+
+#### TC-PRG-012
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-012 |
+| **Feature Area** | Program Screen: Skip while locked |
+| **Steps** | 1. With the current day locked, skip to a later day. |
+| **Expected Result** | The sheet says "You will be on Day N. It unlocks tomorrow.". After skipping, day N is locked with a countdown. |
+| **Pass/Fail** | |
+
+#### TC-PRG-013
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-013 |
+| **Feature Area** | Program Screen: Skip error |
+| **Steps** | 1. Open the skip sheet and tick the box. 2. Turn the network off and confirm. |
+| **Expected Result** | The sheet stays open and shows the error message. It can be retried or closed. |
+| **Pass/Fail** | |
+
+#### TC-PRG-014
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-014 |
+| **Feature Area** | Program Screen: Refresh |
+| **Steps** | 1. Keep a program open, change progress elsewhere, then send the app to the background and back. 2. Open a workout and go back. 3. Leave a locked program open past the unlock time. |
+| **Expected Result** | The screen updates each time, and the locked day becomes available shortly after the countdown ends. |
+| **Pass/Fail** | |
+
+#### TC-PRG-015
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-015 |
+| **Feature Area** | Program Screen: Leave and rejoin |
+| **Steps** | 1. Tap **Leave**. 2. Confirm. 3. Join again with the same code. |
+| **Expected Result** | The confirmation says progress is kept and restored on rejoin. After rejoining, current, completed and missed days are as before. |
+| **Pass/Fail** | |
+
+#### TC-PRG-016
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-016 |
+| **Feature Area** | Program Screen: Home and Groups reload after a change |
+| **Steps** | 1. Visit Home and Groups. 2. Skip a day, then go back and open both tabs. 3. Repeat after submitting a workout, joining, leaving, changing a start date, and creating, editing and deleting a workout. Watch the network requests. |
+| **Expected Result** | Each tab loads once when next opened and shows the new data, without a full-screen loading placeholder. The Home header streak is up to date. |
+| **Pass/Fail** | |
+
+#### TC-PRG-017
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-017 |
+| **Feature Area** | Program Screen: No reload without a change |
+| **Steps** | 1. Visit Home and Groups. 2. Switch between tabs repeatedly. 3. Open a program or workout and go back without changing anything. 4. Send the app to the background and return the same day. Watch the network requests. |
+| **Expected Result** | Home and Groups make no requests (the program screen itself still reloads when opened). |
+| **Pass/Fail** | |
+
+#### TC-PRG-018
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-018 |
+| **Feature Area** | Program Screen: New day and failed load |
+| **Steps** | 1. Leave the app in the background past midnight and return, then open both tabs. 2. Repeat across the Friday to Saturday week change. 3. Turn the network off, make a change attempt, open Home, then turn the network on and switch tabs. 4. Use **Try Again** on the Home error screen. |
+| **Expected Result** | After midnight each tab loads once and Home today moves to the new date (a new week selects today). A failed reload keeps the content, shows an error message and loads again on the next visit or return to the app. **Try Again** loads. |
+| **Pass/Fail** | |
+
+#### TC-PRG-019
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-019 |
+| **Feature Area** | Program Screen: Login, logout and account switch |
+| **Steps** | 1. Log in as one athlete and visit Home and Groups. 2. Log out and log in as another. 3. Repeat after the session expires (login screen appears on its own). |
+| **Expected Result** | No data of the previous athlete is shown at any point; both tabs load for the new athlete. |
+| **Pass/Fail** | |
+
+#### TC-PRG-020
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-020 |
+| **Feature Area** | Program Workout: loading, error and refresh |
+| **Steps** | 1. Open a program workout offline. 2. Reconnect and tap **Try again**. 3. Mark a WOD as completed, send the app to the background and return. |
+| **Expected Result** | A spinner shows while loading and no bottom button appears before the workout is loaded. The error shows with **Try again**. Marked WODs stay marked after returning. |
+| **Pass/Fail** | |
+
+#### TC-PRG-021
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-021 |
+| **Feature Area** | Program Workout: current unlocked day |
+| **Steps** | 1. Open today's workout of a program. |
+| **Expected Result** | As before: **Complete Workout (x/y)**, enabled once every WOD is marked; progress row and **Mark as Completed** shown. |
+| **Pass/Fail** | |
+
+#### TC-PRG-022
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-022 |
+| **Feature Area** | Program Workout: day that cannot be submitted |
+| **Steps** | Open in turn a locked current day, a future day, a day of a not-started program, a missed day, a rest day that has a workout, and a day of a finished program. |
+| **Expected Result** | Bottom bar is disabled and reads "Unlocks in Xh Ym", "Complete Day N first", "Starts <weekday, d MMM>", "Missed" (red), "Rest day" or "Program complete" (a missed or rest day of a finished program still reads Missed or Rest day). No progress row and no **Mark as Completed**. The timer button works and does not cover the WOD chevron. |
+| **Pass/Fail** | |
+
+#### TC-PRG-023
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-023 |
+| **Feature Area** | Program Workout: unlock countdown |
+| **Steps** | 1. Keep a locked day open until the countdown ends. |
+| **Expected Result** | The countdown decreases and the button becomes **Complete Workout** shortly after it ends. |
+| **Pass/Fail** | |
+
+#### TC-PRG-024
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-024 |
+| **Feature Area** | Program Workout: submitted day and program admin |
+| **Steps** | 1. Open a submitted day. 2. As a program admin, open a program workout. |
+| **Expected Result** | Submitted: **Completed**, results shown, WODs expanded, timer available. Admin: see TC-PRG-037, TC-PRG-038 and TC-PRG-045. |
+| **Pass/Fail** | |
+
+#### TC-PRG-025
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-025 |
+| **Feature Area** | Program Results: success |
+| **Steps** | 1. Submit a program workout with PRs. 2. Repeat with **No PRs today** and with **Skip**. 3. Submit the last day of a program. |
+| **Expected Result** | "Workout saved. Day N unlocks tomorrow", or "Program complete 🎉" for the last day; Home opens with an updated streak. Group and personal messages are unchanged, and a group submit updates the streak. |
+| **Pass/Fail** | |
+
+#### TC-PRG-026
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-026 |
+| **Feature Area** | Program Results: already submitted |
+| **Steps** | 1. Open the results screen, submit the same day on another device, then save. |
+| **Expected Result** | "You already submitted this workout" and Home opens. |
+| **Pass/Fail** | |
+
+#### TC-PRG-027
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-027 |
+| **Feature Area** | Program Results: day refused |
+| **Steps** | 1. Open the results screen, skip past the day (or complete another day) on another device, then save. Try **Save PRs** and **No PRs today**. |
+| **Expected Result** | A popup shows the server message with one button, **Back to program**. It opens the program screen, and Back from there returns to the tabs. The popup cannot be dismissed otherwise. |
+| **Pass/Fail** | |
+
+#### TC-PRG-028
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-028 |
+| **Feature Area** | Program Results: network error and double tap |
+| **Steps** | 1. Enter results, turn the network off and save. 2. Turn it on and save again. 3. Tap the save buttons rapidly, including **Skip**. |
+| **Expected Result** | The error shows and typed data stays; the retry saves. Only one submit is sent. If the first attempt did reach the server, the retry says it was already submitted. |
+| **Pass/Fail** | |
+
+#### TC-PRG-029
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-029 |
+| **Feature Area** | Program Join: new program |
+| **Steps** | 1. Join a program with **Today**. 2. Join another with a picked future date. |
+| **Expected Result** | The hint says day 1 opens on the picked date, progress follows completed days and rejoining keeps it. The toast is "Joined \"name\"!". The program starts on the picked date (see the Groups card). |
+| **Pass/Fail** | |
+
+#### TC-PRG-030
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-030 |
+| **Feature Area** | Program Join: rejoin |
+| **Steps** | 1. Leave a started program and join again with **Today**. 2. Leave a not-started program and rejoin with another date. |
+| **Expected Result** | "Welcome back, your progress was restored". For the started program it adds that the original start date is kept; for the not-started one the new date applies. Group codes behave as before. |
+| **Pass/Fail** | |
+
+#### TC-PRG-031
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-031 |
+| **Feature Area** | Program Join: today near midnight |
+| **Steps** | With the phone in a timezone ahead of Africa/Cairo, shortly after the phone's midnight, join with **Today**. |
+| **Expected Result** | Known behavior: the program shows as starting that date and opens at midnight in the athlete's timezone. |
+| **Pass/Fail** | |
+
+#### TC-PRG-032
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-032 |
+| **Feature Area** | Program Groups card |
+| **Steps** | Open the Groups tab with a started, a not-started, a finished and a skipped program. |
+| **Expected Result** | "Day N/D", "Starts <weekday, d MMM>" or "Completed"; a percentage and bar matching the program screen; "N missed" only when above zero. |
+| **Pass/Fail** | |
+
+#### TC-PRG-033
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-033 |
+| **Feature Area** | Program Home: program day status |
+| **Steps** | With a program locked after today's submit, and one open, view each date of the week. |
+| **Expected Result** | The completed day shows COMPLETED. The locked current day shows LOCKED with "Unlocks tomorrow". The open current day and later days show UPCOMING. No program day is labelled MISSED or listed under Missed Workouts. Group and personal workouts are unchanged. |
+| **Pass/Fail** | |
+
+#### TC-PRG-034
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-034 |
+| **Feature Area** | Program Home: empty dates and weeks |
+| **Steps** | 1. As a program member view a date with nothing. 2. Use a member whose program is finished, not started, or has only rest days left this week and no other workouts. 3. Use an athlete with no program. |
+| **Expected Result** | Members see the rest day card saying "Nothing to show for this day...", never "You're not following a program", and the + button stays. An athlete with no program sees the same screens as before. |
+| **Pass/Fail** | |
+
+Coach test account for TC-PRG-035 to TC-PRG-054 (staging only): `coach@wodgoat-demo.test` / `StagingDemo#2026`.
+
+#### TC-PRG-035
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-035 |
+| **Feature Area** | Coach: programs on the Groups tab |
+| **Steps** | 1. Log in as a coach who administers programs and groups. 2. Open the Groups tab and use the **All**, **Groups** and **Programs** filters. |
+| **Expected Result** | Administered programs show first, each once, with **Program** and **Admin** badges, athlete count and number of days. No day, percentage or progress bar unless the coach also joined. Joined programs and groups look as before. |
+| **Pass/Fail** | |
+
+#### TC-PRG-036
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-036 |
+| **Feature Area** | Coach: list loading, errors and refresh |
+| **Steps** | 1. Open the Groups tab as a coach and watch the network requests. 2. Switch tabs repeatedly. 3. Repeat step 1 as an athlete. 4. Create a program on the coach dashboard, then restart the app. 5. Log in as a suspended coach. |
+| **Expected Result** | Skeleton on first load; one `my-programs` request per load for the coach and none for the athlete; no reload on tab switches without a change. A dashboard change shows after a restart, a new day or a change made in the app (as for groups). A failed load shows an error message. A suspended coach sees administered programs locked, like groups; a program they also joined stays an athlete card. |
+| **Pass/Fail** | |
+
+#### TC-PRG-037
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-037 |
+| **Feature Area** | Coach: program screen, view only |
+| **Steps** | 1. As a coach who has not joined, open an administered program. 2. Browse weeks and days. 3. Tap the join code. 4. Open a workout. 5. Open a program with no workouts. |
+| **Expected Result** | **Admin** pill, **Join Code** card and **Workouts** / **Athletes** tabs; tapping the code opens the share sheet. No **Leave**, progress card, **Skip to this day** or **Change start date**. Every workout opens with trophy and edit icons, no bottom button, no progress row and no **Mark as Completed**; the timer works. The empty program says to add workouts on the coach dashboard. |
+| **Pass/Fail** | |
+
+#### TC-PRG-038
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-038 |
+| **Feature Area** | Coach who also joined the program |
+| **Steps** | 1. As a coach, join your own program with its code. 2. Open the Groups tab, the program and the current day. 3. Submit it. 4. Try **Skip to this day**. 5. Tap **Leave**. |
+| **Expected Result** | One card with **Admin** badge and own progress. The program screen shows Join Code, **Admin**, **Leave** and own progress, and works as for an athlete (TC-PRG-002 to TC-PRG-013). Only the current open day can be completed. After leaving, the program stays as a view-only admin card. |
+| **Pass/Fail** | |
+
+#### TC-PRG-039
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-039 |
+| **Feature Area** | Athlete unaffected by the coach view |
+| **Steps** | 1. As an athlete, open the Groups tab, a joined program and a workout. Watch the network requests. |
+| **Expected Result** | No **Admin** badge or join code; behavior as before; no `my-programs` request, and no `member-programs` request from the program or workout screen. |
+| **Pass/Fail** | |
+
+#### TC-PRG-040
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-040 |
+| **Feature Area** | Coach: + button on the Groups tab |
+| **Steps** | 1. As a coach tap **+** on the Groups tab. 2. Close the sheet with the close button, the backdrop and Android back. 3. Open it and tap **Create group**. |
+| **Expected Result** | A **Create** sheet with **Create group** and "Programs are created on the coach dashboard on the web." (no link). **Create group** closes the sheet and opens Create Group. |
+| **Pass/Fail** | |
+
+#### TC-PRG-041
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-041 |
+| **Feature Area** | Coach: error and retry in view mode |
+| **Steps** | 1. Turn the network off and open an administered program, then a workout. 2. Reconnect and tap **Try again**. |
+| **Expected Result** | An error with **Try again**; retry loads the view. |
+| **Pass/Fail** | |
+
+#### TC-PRG-042
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-042 |
+| **Feature Area** | Coach: regenerate join code |
+| **Steps** | 1. On an administered program tap **Regenerate** and then **Cancel**. 2. Tap it again and confirm. 3. Try to join with the old code, then the new one. 4. Repeat offline. |
+| **Expected Result** | The confirmation says the old code stops working immediately and joined athletes are not affected; **Cancel** changes nothing. After confirming, "New join code generated!" and the new code shows. Joined athletes keep access. The old code is refused, the new one works. Offline shows an error and the code is unchanged. |
+| **Pass/Fail** | |
+
+#### TC-PRG-043
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-043 |
+| **Feature Area** | Coach: Athletes tab |
+| **Steps** | 1. Open an administered program and the **Athletes** tab. 2. Use a program with more than 20 athletes and scroll to the end. 3. Open a program with no athletes. 4. Open the tab offline, reconnect and tap **Try again**. |
+| **Expected Result** | Each row shows avatar or initial, name, "Day N/D", "Starts <weekday, d MMM>" or "Completed", the percentage and "N missed" only above zero. More rows load while scrolling, none twice. The header shows the athlete count once the tab has loaded. Empty, error and retry states show. |
+| **Pass/Fail** | |
+
+#### TC-PRG-044
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-044 |
+| **Feature Area** | Coach: athlete page |
+| **Steps** | 1. Tap athletes who are started, not started, finished, skipped, joined before progress tracking, and new with nothing done. |
+| **Expected Result** | Streaks; current day, start date, progress, workouts completed and consistency ("-" when nothing is done or missed); missed days; skips newest first with day from and to, date and reason ("Before progress tracking" for old members); up to 5 submissions with results. A program admin who joined shows that progress is not available. |
+| **Pass/Fail** | |
+
+#### TC-PRG-045
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-045 |
+| **Feature Area** | Coach: edit a free text workout |
+| **Steps** | 1. Open a free text program workout and tap the edit icon. 2. On a program nobody has joined, change the title, notes and a WOD, add a WOD, save. 3. Clear a WOD name, then a description, and save. 4. Change something and tap **Cancel**. 5. Save offline. |
+| **Expected Result** | Saved changes show at once and on the program screen; the day and reference videos are unchanged. Empty name or description is refused with a message. **Cancel** and Back drop changes without asking (as for group workouts). A failed save shows the error and keeps the typed text. |
+| **Pass/Fail** | |
+
+#### TC-PRG-046
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-046 |
+| **Feature Area** | Coach: edit a structured workout |
+| **Steps** | 1. Edit a structured program workout, change title and notes, save. |
+| **Expected Result** | Only title and notes are editable, with a note that exercises are edited on the coach dashboard. Exercises and reference videos are unchanged. |
+| **Pass/Fail** | |
+
+#### TC-PRG-047
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-047 |
+| **Feature Area** | Coach: workout results |
+| **Steps** | 1. Open a program workout and tap the trophy icon. 2. Use one with no submissions, and one with more than 20. |
+| **Expected Result** | "Leaderboard" lists submissions newest first with day number, name, time, comment, results and PR markers. **Load More** adds the next page. No submissions shows "No submissions yet". |
+| **Pass/Fail** | |
+
+#### TC-PRG-048
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-048 |
+| **Feature Area** | Coach: remove athlete |
+| **Steps** | 1. On an athlete page tap the remove icon, cancel, then confirm. 2. Open the Athletes tab and the Groups tab. 3. As the athlete, rejoin. |
+| **Expected Result** | The confirmation says progress is kept and restored on rejoin. After removing, the list returns without the athlete and counts are updated. After rejoining, progress is as before. |
+| **Pass/Fail** | |
+
+#### TC-PRG-049
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-049 |
+| **Feature Area** | Coach: remove fails |
+| **Steps** | 1. Remove an athlete while offline. |
+| **Expected Result** | An error shows and the athlete page stays; trying again online works. |
+| **Pass/Fail** | |
+
+#### TC-PRG-050
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-050 |
+| **Feature Area** | Coach: lost admin rights |
+| **Steps** | 1. Open a program, then remove the coach as co-admin on the dashboard. 2. Open the Athletes tab, an athlete, results and save an edit. |
+| **Expected Result** | Each shows the server message. The coach stays logged in and the app does not crash. |
+| **Pass/Fail** | |
+
+#### TC-PRG-051
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-051 |
+| **Feature Area** | Athlete: no coach controls |
+| **Steps** | 1. As an athlete open a joined program and a workout. |
+| **Expected Result** | No tabs, join code, edit or trophy icons. |
+| **Pass/Fail** | |
+
+#### TC-PRG-052
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-052 |
+| **Feature Area** | Group screens after the shared components |
+| **Steps** | 1. As a coach open a group athlete page and a group leaderboard route. |
+| **Expected Result** | They look and behave as before. |
+| **Pass/Fail** | |
+
+#### TC-PRG-053
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-053 |
+| **Feature Area** | Coach: WOD list locked after a join |
+| **Steps** | 1. On a program with at least one athlete (or one who left), edit a free text workout. 2. Change a WOD name and description and save. 3. Repeat on a program nobody has joined. |
+| **Expected Result** | After a join: a note explains the lock, there is no **+ Add WOD** or **Remove**, and name and description changes save. Before any join: add and remove work as before and no note shows. |
+| **Pass/Fail** | |
+
+#### TC-PRG-054
+| Field | Detail |
+|-------|--------|
+| **Test ID** | TC-PRG-054 |
+| **Feature Area** | Coach: loading placeholder |
+| **Steps** | 1. On a slow network open from the Groups tab: an administered program, one the coach also joined, and a joined program as an athlete. |
+| **Expected Result** | Coach: placeholder with Admin pill, join code card, tabs, week navigator, day chips and day card, no Leave or progress card. Coach who joined: the same plus Leave and progress card. Athlete: as before. Opened from elsewhere (for example **Back to program** after a submit) the athlete placeholder shows. |
+| **Pass/Fail** | |
+
+---
+
 ## 4. Subscription & Paywall Testing
 
 ### 4.1 Purchasing Subscriptions
@@ -791,7 +1283,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 | **Test ID** | TC-NAV-003 |
 | **Feature Area** | Tab Bar — FAB Actions per Tab |
 | **Steps** | 1. Tap FAB on Workouts tab. Note where it navigates. 2. Go back. Tap FAB on Groups tab (as Coach Pro). Note destination. 3. Go back. Tap FAB on Timer tab. Note action. 4. Go back. Tap FAB on PRs tab. Note destination. |
-| **Expected Result** | Workouts FAB → Create Workout screen. Groups FAB → Create Group screen (or paywall). Timer FAB → Timer start confirmation. PRs FAB → Create PR screen. |
+| **Expected Result** | Workouts FAB → Create Workout screen. Groups FAB → **Create** sheet for a coach (see TC-PRG-040), **Coach Feature** message otherwise. Timer FAB → Timer start confirmation. PRs FAB → Create PR screen. |
 | **Pass/Fail** | |
 
 #### TC-NAV-004
