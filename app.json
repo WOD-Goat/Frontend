@@ -2,14 +2,14 @@
   "expo": {
     "name": "WODGoat",
     "slug": "wodgoat",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/applogo.png",
     "scheme": "wodgoat",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
-      "buildNumber": "18",
+      "buildNumber": "19",
       "supportsTablet": false,
       "bundleIdentifier": "com.wodgoat",
       "infoPlist": {
@@ -39,7 +39,7 @@
       }
     },
     "android": {
-      "versionCode": 18,
+      "versionCode": 19,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/androidlogo.png",
         "backgroundColor": "#1c0e00"
