@@ -15,6 +15,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Platform,
 } from "react-native";
 import ViewShot from "react-native-view-shot";
 import PRStickerOverlay, {
@@ -107,13 +108,17 @@ export default function PRShareModal({
     try {
       setCapturing(true);
       const uri = await captureSticker();
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Permission Required",
-          "Please allow access to your photo library to save the sticker.",
-        );
-        return;
+      // The app only adds images. Android 13+ needs no permission for that, and
+      // elsewhere write-only access is enough (no photo read permission).
+      if (Platform.OS !== "android" || Number(Platform.Version) < 33) {
+        const { status } = await MediaLibrary.requestPermissionsAsync(true);
+        if (status !== "granted") {
+          Alert.alert(
+            "Permission Required",
+            "Please allow access to your photo library to save the sticker.",
+          );
+          return;
+        }
       }
       await MediaLibrary.saveToLibraryAsync(uri);
       Alert.alert("Saved!", "Your PR sticker has been saved to your gallery.");
