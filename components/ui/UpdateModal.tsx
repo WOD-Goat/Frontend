@@ -16,16 +16,17 @@ export default function UpdateModal({ visible }: UpdateModalProps) {
   const insets = useSafeAreaInsets();
 
   const handleUpdate = async () => {
-    const url =
-      Platform.OS === "ios"
-        ? `itms-apps://apps.apple.com/eg/app/wodgoat/id${APP_CONFIG.IOS_APP_STORE_ID}`
-        : `market://details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
+    // iOS: the https store link opens the App Store app directly. The
+    // itms-apps scheme showed a "cannot connect" page.
+    if (Platform.OS === "ios") {
+      await Linking.openURL(
+        `https://apps.apple.com/eg/app/wodgoat/id${APP_CONFIG.IOS_APP_STORE_ID}`,
+      );
+      return;
+    }
 
-    const fallbackUrl =
-      Platform.OS === "ios"
-        ? `https://apps.apple.com/eg/app/wodgoat/id${APP_CONFIG.IOS_APP_STORE_ID}`
-        : `https://play.google.com/store/apps/details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
-
+    const url = `market://details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
+    const fallbackUrl = `https://play.google.com/store/apps/details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
     const canOpen = await Linking.canOpenURL(url);
     await Linking.openURL(canOpen ? url : fallbackUrl);
   };
