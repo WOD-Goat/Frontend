@@ -18,12 +18,12 @@ export default function UpdateModal({ visible }: UpdateModalProps) {
   const handleUpdate = async () => {
     const url =
       Platform.OS === "ios"
-        ? `itms-apps://apps.apple.com/app/id${APP_CONFIG.IOS_APP_STORE_ID}`
+        ? `itms-apps://apps.apple.com/eg/app/wodgoat/id${APP_CONFIG.IOS_APP_STORE_ID}`
         : `market://details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
 
     const fallbackUrl =
       Platform.OS === "ios"
-        ? `https://apps.apple.com/app/id${APP_CONFIG.IOS_APP_STORE_ID}`
+        ? `https://apps.apple.com/eg/app/wodgoat/id${APP_CONFIG.IOS_APP_STORE_ID}`
         : `https://play.google.com/store/apps/details?id=${APP_CONFIG.ANDROID_PACKAGE}`;
 
     const canOpen = await Linking.canOpenURL(url);
