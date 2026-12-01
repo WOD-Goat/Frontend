@@ -184,7 +184,7 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
 
   start() {
     if (!get().config) return;
-    audioService.startKeepAlive();
+    audioService.startKeepAlive(() => timerEngine.tick());
     timerEngine.start();
     set({ isRunning: true, hasStarted: true });
   },
@@ -229,7 +229,7 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
       }
     });
 
-    audioService.startKeepAlive();
+    audioService.startKeepAlive(() => timerEngine.tick());
     set({ isRunning: true });
   },
 

@@ -726,6 +726,14 @@ export class TimerEngine {
     this._currentIntervalMs = this.NORMAL_INTERVAL_MS;
   }
 
+  /**
+   * Run a tick now. For wake-ups other than the internal interval, which does
+   * not fire in the Android background. No-op unless the timer is running.
+   */
+  tick(): void {
+    this._tick();
+  }
+
   /** Returns current accumulated ms without pausing. Useful for snapshotting. */
   getElapsedMs(): number {
     if (this.startedAt !== null) {
@@ -793,6 +801,9 @@ export class TimerEngine {
 
     if (result.isComplete) {
       this._stopInterval();
+      // Ignore later external ticks, so completion is only reported once.
+      this.accumulatedMs = totalElapsedMs;
+      this.startedAt = null;
       return;
     }
 

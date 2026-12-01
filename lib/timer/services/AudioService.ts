@@ -7,7 +7,8 @@
 //  - Debounce / deduplicate overlapping sounds.
 //  - Play pre-generated voice clips with priority queuing (no device TTS;
 //    text with no clip is silent).
-//  - Keep the JS runtime alive in the background with a silent looping track.
+//  - Keep the JS runtime alive in the background with a silent looping track
+//    (on Android also a media foreground service that drives the timer ticks).
 //  - Never throw — audio failures must be silent; the timer must keep running.
 //
 // Required packages (add to package.json):
@@ -16,6 +17,7 @@
 
 import type { AudioPlayer } from "expo-audio";
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { Platform } from "react-native";
 import type { AudioEvent, SoundCueId } from "../types";
 
 // ─── Sound asset map ──────────────────────────────────────────────────────────
@@ -89,6 +91,9 @@ class AudioService {
 
   // Minimum ms between identical sound effects (prevents double-fire on rapid ticks)
   private readonly DEBOUNCE_MS = 150;
+
+  // How often the keep-alive loop reports its status (drives Android ticks).
+  private readonly KEEPALIVE_UPDATE_MS = 200;
 
   // ─── Initialization ─────────────────────────────────────────────────────────
 
@@ -313,20 +318,59 @@ class AudioService {
 
   private _keepAliveStopTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Call when the timer starts or resumes. Safe to call repeatedly. */
-  startKeepAlive(): void {
+  private _keepAliveWanted = false;
+  private _keepAliveStopAt: number | null = null;
+  private _onBackgroundTick: (() => void) | null = null;
+
+  /**
+   * Call when the timer starts or resumes. Safe to call repeatedly.
+   *
+   * Android pauses JS timers (setInterval / setTimeout) in the background, so
+   * `onTick` is also called from the loop's native status updates, which keep
+   * arriving there. The loop is registered as the lock screen player because that
+   * starts the foreground service which stops Android from freezing the app.
+   */
+  startKeepAlive(onTick: () => void): void {
     this._cancelKeepAliveStop();
     if (!this.state.isReady) return;
+    this._onBackgroundTick = onTick;
+    this._keepAliveWanted = true;
     try {
       if (!this._keepAlive) {
-        this._keepAlive = createAudioPlayer(KEEPALIVE_ASSET);
-        this._keepAlive.loop = true;
-        this._keepAlive.volume = 0;
+        const player = createAudioPlayer(KEEPALIVE_ASSET, {
+          updateInterval: this.KEEPALIVE_UPDATE_MS,
+        });
+        player.loop = true;
+        player.volume = 0;
+        if (Platform.OS === "android") {
+          player.addListener("playbackStatusUpdate", (status) =>
+            this._onKeepAliveStatus(status.playing),
+          );
+        }
+        this._keepAlive = player;
       }
       this._keepAlive.play();
+      if (Platform.OS === "android") {
+        this._keepAlive.setActiveForLockScreen(true, {
+          title: "Workout timer",
+          artist: "WODGoat",
+        });
+      }
     } catch (err) {
       console.warn("[AudioService] keep-alive failed:", err);
     }
+  }
+
+  private _onKeepAliveStatus(playing: boolean): void {
+    if (!this._keepAliveWanted) return;
+    if (this._keepAliveStopAt !== null && Date.now() >= this._keepAliveStopAt) {
+      this.stopKeepAlive();
+      return;
+    }
+    // The media notification has a pause button. The loop must keep running
+    // while the timer does, or the cues stop.
+    if (!playing) this._keepAlive?.play();
+    this._onBackgroundTick?.();
   }
 
   /**
@@ -337,18 +381,26 @@ class AudioService {
   stopKeepAlive(delayMs = 0): void {
     this._cancelKeepAliveStop();
     if (delayMs > 0) {
+      // setTimeout does not fire in the Android background; the status updates
+      // check this deadline there.
+      this._keepAliveStopAt = Date.now() + delayMs;
       this._keepAliveStopTimer = setTimeout(() => {
         this._keepAliveStopTimer = null;
         this.stopKeepAlive();
       }, delayMs);
       return;
     }
+    this._keepAliveWanted = false;
     try {
       this._keepAlive?.pause();
+      if (Platform.OS === "android") {
+        this._keepAlive?.clearLockScreenControls();
+      }
     } catch (_) {}
   }
 
   private _cancelKeepAliveStop(): void {
+    this._keepAliveStopAt = null;
     if (this._keepAliveStopTimer) {
       clearTimeout(this._keepAliveStopTimer);
       this._keepAliveStopTimer = null;
@@ -357,6 +409,18 @@ class AudioService {
 
   // ─── Preload ─────────────────────────────────────────────────────────────────
 
+  /**
+   * Rewind a finished clip so the next play() starts instantly with no seek race.
+   * Pause first: on Android a finished player still wants to play, so seeking
+   * without pausing restarts the clip and it loops forever.
+   */
+  private _rewind(player: AudioPlayer): void {
+    try {
+      player.pause();
+      player.seekTo(0);
+    } catch (_) {}
+  }
+
   private _preloadVoices(): void {
     for (const [text, asset] of Object.entries(VOICE_ASSETS)) {
       try {
@@ -364,10 +428,7 @@ class AudioService {
         player.volume = 1.0;
         player.addListener("playbackStatusUpdate", (status) => {
           if (status.didJustFinish) {
-            // Rewind now so the next play() starts instantly with no seek race.
-            try {
-              player.seekTo(0);
-            } catch (_) {}
+            this._rewind(player);
           }
           if (status.didJustFinish && this._voicePlayer === player) {
             this._voicePlayer = null;
@@ -391,10 +452,7 @@ class AudioService {
         player.volume = 1.0;
         player.addListener("playbackStatusUpdate", (status) => {
           if (status.didJustFinish) {
-            // Rewind now so the next play() starts instantly with no seek race.
-            try {
-              player.seekTo(0);
-            } catch (_) {}
+            this._rewind(player);
           }
         });
         this.state.sounds[id] = player;

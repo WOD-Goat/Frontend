@@ -184,7 +184,8 @@ The `expo-audio` plugin with `"enableBackgroundPlayback": true` adds the iOS `UI
 
 1. **Timestamp engine**: elapsed time is always `now - startedAt + accumulated`, never a tick count.
 2. **Silent keep-alive loop**: `AudioService.startKeepAlive()` loops `assets/sounds/timer/silence.wav` (volume 0) while the timer runs, so the OS keeps JS alive. It mixes with other audio, so the user's music is not interrupted. It stops on pause, stop and completion, so a paused workout can never fire cues.
-3. **Catch-up**: if a tick arrives more than 1.5 s late, `TimerEngine._tick` replays the skipped seconds and fires every cue crossed in between. Gaps over 10 s are treated as stale and dropped.
+3. **Android**: React Native pauses `setInterval` / `setTimeout` in the background. While the timer runs, the keep-alive player is the lock screen player (starts the media foreground service and shows a notification), and its native status updates (every 200 ms) call `timerEngine.tick()`.
+4. **Catch-up**: if a tick arrives more than 1.5 s late, `TimerEngine._tick` replays the skipped seconds and fires every cue crossed in between. Gaps over 10 s are treated as stale and dropped.
 
 | Mechanism | Screen locked? |
 | --- | --- |
@@ -192,7 +193,7 @@ The `expo-audio` plugin with `"enableBackgroundPlayback": true` adds the iOS `UI
 | Timestamp engine + keep-alive loop + catch-up | ✅ (verify on a real device; Android battery optimisation can still interfere) |
 | `expo-task-manager` background fetch | ❌ Fires every ~15 min |
 
-**For absolute reliability on Android**: consider a Foreground Service notification (V2).
+Android battery optimisation may still stop the app on some phones.
 
 ### Screen Lock (Keep Awake)
 
