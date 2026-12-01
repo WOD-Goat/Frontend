@@ -2,18 +2,19 @@
   "expo": {
     "name": "WODGoat",
     "slug": "wodgoat",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/applogo.png",
     "scheme": "wodgoat",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
-      "buildNumber": "19",
+      "buildNumber": "21",
       "supportsTablet": false,
       "bundleIdentifier": "com.wodgoat",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": ["audio"],
         "NSMicrophoneUsageDescription": "WODGoat needs microphone access to log workouts using your voice.",
         "NSPhotoLibraryAddUsageDescription": "WODGoat saves your PR sticker to your photo library.",
         "NSUserNotificationUsageDescription": "WODGoat would like to send you push notifications for workout reminders, personal record milestones, and important fitness updates."
@@ -39,7 +40,7 @@
       }
     },
     "android": {
-      "versionCode": 20,
+      "versionCode": 21,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/androidlogo.png",
         "backgroundColor": "#1c0e00"
