@@ -62,7 +62,6 @@
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": true,
           "microphonePermission": "WODGoat needs microphone access to log workouts using your voice."
         }
       ],

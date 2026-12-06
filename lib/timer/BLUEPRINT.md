@@ -176,7 +176,10 @@ await setAudioModeAsync({
 
 ### app.json
 
-The `expo-audio` plugin with `"enableBackgroundPlayback": true` adds the iOS `UIBackgroundModes: ["audio"]` entry and the Android foreground-service permissions. These are native settings: they only take effect in a dev/store build, **not** in Expo Go and not via OTA.
+- **iOS**: `ios.infoPlist.UIBackgroundModes: ["audio"]` is set directly in `app.json`. The installed `expo-audio` (1.1.x) config plugin has no background playback option, so do not rely on it for this.
+- **Android**: the foreground-service permissions and media service come from the `expo-audio` library manifest. The service only starts when a player becomes the lock screen player (see step 3 below).
+
+The `app.json` setting and the Android manifest are native: changes only take effect in a dev/store build, **not** in Expo Go and not via OTA.
 
 ### Background reliability
 
@@ -488,7 +491,7 @@ Already in `package.json` and ready to use:
 
 ### app.json
 
-Use the `expo-audio` plugin with `enableBackgroundPlayback: true` (see section 3). Background audio is a native setting: it needs a dev/store build, not Expo Go or OTA.
+Keep `"audio"` in `ios.infoPlist.UIBackgroundModes` (see section 3). Background audio is a native setting: it needs a dev/store build, not Expo Go or OTA.
 
 ### Audio assets
 
