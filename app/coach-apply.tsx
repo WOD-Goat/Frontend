@@ -3,13 +3,13 @@ import { Colors, FontFamilies, FontSizes } from "@/constants";
 import { authService } from "@/api/services/auth";
 import { useGlobalState } from "@/components/lib";
 import { storage } from "@/components/lib/storage";
+import { KeyboardAvoider } from "@/components/ui/KeyboardAvoider";
+import { useScrollToFocusedInput } from "@/hooks/useScrollToFocusedInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function CoachApplyScreen() {
   const globalState = useGlobalState();
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const { contentRef, scrollProps } = useScrollToFocusedInput(scrollRef);
 
   const [phoneNumber, setPhoneNumber] = useState("");
   const [avgAthletesCount, setAvgAthletesCount] = useState("");
@@ -114,15 +116,15 @@ export default function CoachApplyScreen() {
       {/* Drag handle */}
       <View style={styles.dragHandle} />
 
-      <KeyboardAvoidingView
-        style={styles.keyboardView}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      <KeyboardAvoider style={styles.keyboardView}>
         <ScrollView
+          ref={scrollRef}
+          {...scrollProps}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          <View ref={contentRef} collapsable={false}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.iconBg}>
@@ -184,9 +186,10 @@ export default function CoachApplyScreen() {
                 style={{ marginTop: 1 }}
               />
               <Text style={styles.infoText}>
-                Our team will contact you at this number to verify your coach status. Make sure it's reachable.
+                Our team will contact you at this number to verify your coach status. Make sure it&apos;s reachable.
               </Text>
             </View>
+          </View>
           </View>
         </ScrollView>
 
@@ -209,7 +212,7 @@ export default function CoachApplyScreen() {
             fullWidth
           />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </View>
   );
 }

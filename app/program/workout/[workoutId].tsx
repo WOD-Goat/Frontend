@@ -24,7 +24,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NoteButton, WodNoteSheet } from "@/components/workout/WodNoteSheet";
+import { InlineWodNote, TimerNotePanel } from "@/components/workout/WodNote";
 import { formatWodNotes, useWorkoutDraft } from "@/lib/workoutDraft";
 import {
   ActivityIndicator,
@@ -68,8 +68,7 @@ function ExerciseCard({
   onToggle,
   onMarkComplete,
   onOpenTimer,
-  hasNote,
-  onOpenNote,
+  note,
 }: {
   wod: WODData;
   wodIndex: number;
@@ -79,8 +78,8 @@ function ExerciseCard({
   onToggle: () => void;
   onMarkComplete: () => void;
   onOpenTimer?: () => void;
-  hasNote?: boolean;
-  onOpenNote?: () => void;
+  /** Result note field; omitted when notes cannot be written. */
+  note?: React.ReactNode;
 }) {
   const rotateAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
@@ -124,7 +123,6 @@ function ExerciseCard({
           <Text style={[styles.wodCardTitle, isCompleted && { color: Colors.success[500] }]}>
             {wod.name || `WOD ${wodIndex + 1}`}
           </Text>
-          {onOpenNote && <NoteButton hasNote={!!hasNote} onPress={onOpenNote} />}
           <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
             <Ionicons name="chevron-down" size={20} color={isCompleted ? Colors.success[500] : Colors.text.secondary} />
           </Animated.View>
@@ -156,6 +154,7 @@ function ExerciseCard({
             )}
           </View>
         )}
+        {note}
       </View>
 
       {onOpenTimer && (
@@ -286,6 +285,21 @@ export default function ProgramWorkoutDetailScreen() {
   // Notes and completed ticks survive leaving the screen or an app kill.
   const draft = useWorkoutDraft("program", workoutId);
   const [noteWodIndex, setNoteWodIndex] = useState<number | null>(null);
+  // The card being typed in: fixed elements are hidden meanwhile.
+  const [editingNoteIndex, setEditingNoteIndex] = useState<number | null>(null);
+  const renderNote = (index: number) =>
+    draft.loaded ? (
+      <InlineWodNote
+        value={draft.notes[index] ?? ""}
+        onChange={(text) => draft.setNote(index, text)}
+        onDone={draft.flush}
+        onEditingChange={(editing) =>
+          setEditingNoteIndex((prev) =>
+            editing ? index : prev === index ? null : prev,
+          )
+        }
+      />
+    ) : undefined;
   const draftCompleted = draft.completed;
   const completedWods = useMemo<Record<number, boolean>>(
     () => Object.fromEntries(draftCompleted.map((i) => [i, true])),
@@ -515,7 +529,7 @@ export default function ProgramWorkoutDetailScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Page showBackButton={true} title="Workout Details" scrollable={true} footer={footer} headerRight={headerRight}>
+      <Page showBackButton={true} title="Workout Details" scrollable={true} footer={editingNoteIndex === null ? footer : undefined} headerRight={headerRight}>
         <View style={styles.workoutHeader}>
           <View style={styles.workoutHeaderTop}>
             <View style={styles.programBadge}>
@@ -583,8 +597,7 @@ export default function ProgramWorkoutDetailScreen() {
               hideMarkComplete={!canSubmit}
               onToggle={() => toggleWodExpanded(i)}
               onMarkComplete={() => toggleWodCompleted(i)}
-              hasNote={!!draft.notes[i]?.trim()}
-              onOpenNote={canSubmit ? () => setNoteWodIndex(i) : undefined}
+              note={canSubmit ? renderNote(i) : undefined}
               onOpenTimer={wodState ? () => handleOpenTimerSetup(wodState) : undefined}
             />
           );
@@ -627,11 +640,11 @@ export default function ProgramWorkoutDetailScreen() {
           wod={activeTimerWod}
           onMinimize={handleMinimize}
           onStop={handleTimerStop}
-          onOpenNote={activeNoteIndex >= 0 ? () => setNoteWodIndex(activeNoteIndex) : undefined}
+          onOpenNote={canSubmit && activeNoteIndex >= 0 ? () => setNoteWodIndex(activeNoteIndex) : undefined}
           hasNote={!!draft.notes[activeNoteIndex]?.trim()}
         />
       )}
-      <WodNoteSheet
+      <TimerNotePanel
         visible={noteWodIndex !== null}
         wodName={
           noteWodIndex !== null
@@ -647,7 +660,7 @@ export default function ProgramWorkoutDetailScreen() {
           setNoteWodIndex(null);
         }}
       />
-      {timerMinimized && (
+      {timerMinimized && editingNoteIndex === null && (
         <MiniTimer onExpand={handleExpand} onPlayPause={timerIsRunning ? timerPause : timerResume} onStop={handleTimerStop} />
       )}
     </View>

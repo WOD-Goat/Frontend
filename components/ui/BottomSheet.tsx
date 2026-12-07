@@ -1,4 +1,5 @@
 import { Colors, FontFamilies, FontSizes } from "@/constants";
+import { useKeyboardOverlap } from "@/hooks/useKeyboardOverlap";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +23,8 @@ interface BottomSheetProps {
   height?: DimensionValue;
   /** Pinned under the scrollable content, so it stays visible. */
   footer?: React.ReactNode;
+  /** Pads the sheet by what the keyboard covers; for sheets with a text field. */
+  avoidKeyboard?: boolean;
 }
 
 export function BottomSheet({
@@ -33,8 +36,12 @@ export function BottomSheet({
   minHeight = "50%",
   height,
   footer,
+  avoidKeyboard = false,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
+  const { ref, onLayout, overlap, keyboardVisible } = useKeyboardOverlap(
+    visible && avoidKeyboard,
+  );
   return (
     <RNBottomSheet
       visible={visible}
@@ -42,9 +49,17 @@ export function BottomSheet({
       onBackdropPress={onClose}
     >
       <View
+        ref={ref}
+        onLayout={onLayout}
+        collapsable={false}
         style={[
           styles.bottomSheetContainer,
-          { maxHeight, minHeight, height, paddingBottom: (insets.bottom ?? 0) + 20 },
+          {
+            maxHeight,
+            minHeight,
+            height,
+            paddingBottom: keyboardVisible ? overlap : (insets.bottom ?? 0) + 20,
+          },
         ]}
       >
         {/* Header */}

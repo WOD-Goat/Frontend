@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { NoteButton } from "../workout/WodNoteSheet";
+import { NoteButton } from "../workout/WodNote";
 import { TimerControls } from "./TimerControls";
 import { TimerDisplay } from "./TimerDisplay";
 
@@ -47,7 +47,7 @@ interface WorkoutTimerOverlayProps {
   wod: TimerWOD | null;
   onMinimize: () => void;
   onStop: () => void;
-  /** Opens the note sheet for the WOD being timed. The icon is hidden when omitted. */
+  /** Opens the note panel for the WOD being timed. The icon is hidden when omitted. */
   onOpenNote?: () => void;
   hasNote?: boolean;
 }

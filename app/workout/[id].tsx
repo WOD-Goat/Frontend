@@ -17,7 +17,7 @@ import { parseFirebaseDate } from "@/utils";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NoteButton, WodNoteSheet } from "@/components/workout/WodNoteSheet";
+import { InlineWodNote, TimerNotePanel } from "@/components/workout/WodNote";
 import { formatWodNotes, useWorkoutDraft } from "@/lib/workoutDraft";
 import {
   ActivityIndicator,
@@ -65,8 +65,7 @@ function ExerciseCard({
   onToggle,
   onMarkComplete,
   onOpenTimer,
-  hasNote,
-  onOpenNote,
+  note,
 }: {
   wod: WODData;
   wodIndex: number;
@@ -76,8 +75,8 @@ function ExerciseCard({
   onToggle: () => void;
   onMarkComplete: () => void;
   onOpenTimer?: () => void;
-  hasNote?: boolean;
-  onOpenNote?: () => void;
+  /** Result note field; omitted when notes cannot be written. */
+  note?: React.ReactNode;
 }) {
   const rotateAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
@@ -148,7 +147,6 @@ function ExerciseCard({
           >
             {wod.name || `WOD ${wodIndex + 1}`}
           </Text>
-          {onOpenNote && <NoteButton hasNote={!!hasNote} onPress={onOpenNote} />}
           <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
             <Ionicons
               name="chevron-down"
@@ -212,6 +210,7 @@ function ExerciseCard({
             )}
           </View>
         )}
+        {note}
       </View>
 
       {/* Timer corner button — floats outside card top-right */}
@@ -265,6 +264,21 @@ export default function WorkoutDetailScreen() {
   // Notes and completed ticks survive leaving the screen or an app kill.
   const draft = useWorkoutDraft("personal", typeof id === "string" ? id : undefined);
   const [noteWodIndex, setNoteWodIndex] = useState<number | null>(null);
+  // The card being typed in: fixed elements are hidden meanwhile.
+  const [editingNoteIndex, setEditingNoteIndex] = useState<number | null>(null);
+  const renderNote = (index: number) =>
+    draft.loaded ? (
+      <InlineWodNote
+        value={draft.notes[index] ?? ""}
+        onChange={(text) => draft.setNote(index, text)}
+        onDone={draft.flush}
+        onEditingChange={(editing) =>
+          setEditingNoteIndex((prev) =>
+            editing ? index : prev === index ? null : prev,
+          )
+        }
+      />
+    ) : undefined;
 
   // Apply saved ticks once both the draft and the WOD list are ready.
   const wodCount = wods.length;
@@ -776,7 +790,7 @@ export default function WorkoutDetailScreen() {
           </View>
         }
         footer={
-          isEditingWorkout ? (
+          editingNoteIndex !== null ? undefined : isEditingWorkout ? (
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Button
@@ -1063,10 +1077,7 @@ export default function WorkoutDetailScreen() {
                   hideMarkComplete={workout.completed}
                   onToggle={() => toggleWodExpanded(i)}
                   onMarkComplete={() => toggleWodCompleted(i)}
-                  hasNote={!!draft.notes[i]?.trim()}
-                  onOpenNote={
-                    !workout.completed ? () => setNoteWodIndex(i) : undefined
-                  }
+                  note={!workout.completed ? renderNote(i) : undefined}
                   onOpenTimer={
                     !workout.completed && wodState
                       ? () => handleOpenTimerSetup(wodState)
@@ -1152,7 +1163,7 @@ export default function WorkoutDetailScreen() {
           hasNote={!!draft.notes[activeNoteIndex]?.trim()}
         />
       )}
-      <WodNoteSheet
+      <TimerNotePanel
         visible={noteWodIndex !== null}
         wodName={
           noteWodIndex !== null
@@ -1168,7 +1179,7 @@ export default function WorkoutDetailScreen() {
           setNoteWodIndex(null);
         }}
       />
-      {timerMinimized && (
+      {timerMinimized && editingNoteIndex === null && (
         <MiniTimer
           onExpand={handleExpand}
           onPlayPause={timerIsRunning ? timerPause : timerResume}

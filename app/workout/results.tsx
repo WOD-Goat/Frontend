@@ -99,9 +99,7 @@ export default function PRsScreen() {
   const groupId = params.groupId ?? "";
   const programId = params.programId ?? "";
 
-  const [results, setResults] = useState<ResultEntry[]>([
-    blankEntry("result-1"),
-  ]);
+  const [results, setResults] = useState<ResultEntry[]>([]);
   const [comment, setComment] = useState("");
   // Prefill from the mid-workout notes, after anything already typed. Once only.
   const prefilled = useRef(false);
@@ -204,7 +202,7 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
       let newExerciseIndex = 0;
       outer: for (let w = 0; w < wods.length; w++) {
         for (let e = 0; e < wods[w].exercises.length; e++) {
-          if (!selected.includes(`${w}-${e}`)) {
+          if (!selected.includes(`${w}-${e}`) && isTrackable(wods[w].exercises[e])) {
             newWodIndex = w;
             newExerciseIndex = e;
             break outer;
@@ -225,7 +223,6 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
   };
 
   const removeResultEntry = (id: string) => {
-    if (results.length === 1) return;
     setResults((prev) => prev.filter((r) => r.id !== id));
   };
 
@@ -353,8 +350,6 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
     }
   };
 
-  const handleSkip = () => submit([], null, "Failed to complete workout");
-
   const hasAnyInput = () => {
     if (isRaw) {
       return results.some(
@@ -381,7 +376,7 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
 
   const handleSave = () => {
     if (!hasAnyInput()) {
-      handleSkip();
+      submit([], null, "Failed to complete workout");
       return;
     }
     submit(formatResults(), "PRs saved!", "Failed to save PRs");
@@ -518,61 +513,7 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
     }
   };
 
-  return (
-    <Page
-      title=""
-      showBackButton={false}
-      scrollable={true}
-      scrollRef={scrollRef}
-      headerRight={
-        <TouchableOpacity
-          onPress={handleSkip}
-          disabled={submitting}
-          style={styles.skipLink}
-        >
-          <Text style={styles.skipLinkText}>Skip</Text>
-        </TouchableOpacity>
-      }
-      footer={
-        <View style={styles.footerRow}>
-          <View style={{ flex: 1 }}>
-            <Button
-              title="No PRs today"
-              variant="secondary"
-              size="large"
-              onPress={handleSkip}
-              disabled={submitting}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              title={submitting ? "Saving..." : "Save PRs"}
-              variant="primary"
-              size="large"
-              onPress={handleSave}
-              disabled={submitting}
-            />
-          </View>
-        </View>
-      }
-    >
-      {/* Header */}
-      <View style={styles.celebrationBox}>
-        <View style={styles.medalCircle}>
-          <Ionicons name="medal" size={36} color={Colors.primary[500]} />
-        </View>
-        <Gap size={16} />
-        <Text style={styles.celebrationTitle}>Workout Complete!</Text>
-        <Gap size={8} />
-        <Text style={styles.celebrationSubtitle}>
-          Did you break any personal records?{"\n"}Log them below or skip.
-        </Text>
-      </View>
-
-      <Gap size={24} />
-
-      {/* PR entries */}
-      {results.map((result, index) => (
+  const renderPrCard = (result: ResultEntry, index: number) => (
         <View key={result.id} style={styles.resultCard}>
           <View style={styles.resultCardHeader}>
             <View style={styles.prBadge}>
@@ -583,15 +524,13 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
               />
               <Text style={styles.prBadgeText}>PR #{index + 1}</Text>
             </View>
-            {results.length > 1 && (
-              <TouchableOpacity onPress={() => removeResultEntry(result.id)}>
+            <TouchableOpacity onPress={() => removeResultEntry(result.id)}>
                 <Ionicons
                   name="trash-outline"
                   size={18}
                   color={Colors.error[500]}
                 />
               </TouchableOpacity>
-            )}
           </View>
 
           {isRaw ? (
@@ -635,16 +574,43 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
             </>
           )}
         </View>
-      ))}
+  );
 
-      {(isRaw || hasAvailableStructuredExercises()) && (
-        <TouchableOpacity style={styles.addResultBtn} onPress={addResultEntry}>
-          <Ionicons name="add-circle" size={20} color={Colors.primary[500]} />
-          <Text style={styles.addResultBtnText}>Add Another PR</Text>
-        </TouchableOpacity>
-      )}
+  // With nothing to log, the button says what it does: it just finishes.
+  const saveLabel = comment.trim() || hasAnyInput() ? "Save" : "Finish workout";
+  const canAddPr = isRaw || hasAvailableStructuredExercises();
 
-      <Gap size={16} />
+  return (
+    <Page
+      title=""
+      showBackButton={false}
+      scrollable={true}
+      scrollRef={scrollRef}
+      footer={
+        <Button
+          title={submitting ? "Saving..." : saveLabel}
+          variant="primary"
+          size="large"
+          onPress={handleSave}
+          disabled={submitting}
+          fullWidth
+        />
+      }
+    >
+      {/* Header */}
+      <View style={styles.celebrationBox}>
+        <View style={styles.medalCircle}>
+          <Ionicons name="medal" size={36} color={Colors.primary[500]} />
+        </View>
+        <Gap size={16} />
+        <Text style={styles.celebrationTitle}>Workout Complete!</Text>
+        <Gap size={8} />
+        <Text style={styles.celebrationSubtitle}>
+          Check your notes, add any personal records,{"\n"}then save.
+        </Text>
+      </View>
+
+      <Gap size={24} />
 
       {/* Workout comment */}
       <View
@@ -681,6 +647,18 @@ ${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
         />
         <Text style={styles.commentCount}>{comment.length}/{COMMENT_MAX_LENGTH}</Text>
       </View>
+
+      <Gap size={16} />
+
+      {results.map((result, index) => renderPrCard(result, index))}
+      {canAddPr && (
+        <TouchableOpacity style={styles.addResultBtn} onPress={addResultEntry}>
+          <Ionicons name="medal-outline" size={20} color={Colors.primary[500]} />
+          <Text style={styles.addResultBtnText}>
+            {results.length === 0 ? "Hit a personal record? Add it" : "Add Another PR"}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <Gap size={24} />
     </Page>
@@ -721,12 +699,6 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
     textAlign: "center",
     lineHeight: 20,
-  },
-  skipLink: { padding: 4 },
-  skipLinkText: {
-    fontFamily: FontFamilies.poppinsMedium,
-    fontSize: FontSizes.bodyMD,
-    color: Colors.text.secondary,
   },
   resultCard: {
     backgroundColor: Colors.background.secondary,
@@ -783,10 +755,6 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.bodySM,
     color: Colors.primary[500],
   },
-  footerRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
   commentCard: {
     backgroundColor: Colors.background.secondary,
     borderRadius: 12,
@@ -812,6 +780,8 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.bodyMD,
     color: Colors.text.primary,
     minHeight: 96,
+    // Prefilled notes can be long: scroll inside the field past this.
+    maxHeight: 200,
     padding: 0,
   },
   commentCount: {

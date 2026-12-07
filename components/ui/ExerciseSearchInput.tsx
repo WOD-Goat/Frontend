@@ -4,8 +4,6 @@ import type { StandardExercise } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TextInput,
@@ -90,90 +88,86 @@ export default function ExerciseSearchInput({
         title="Search Exercises"
         maxHeight="85%"
         height="85%"
+        avoidKeyboard
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.keyboardAvoidView}
-        >
-          <View style={styles.bottomSheetContent}>
-            {/* Search Bar */}
-            <View style={styles.searchBarContainer}>
+        <View style={styles.bottomSheetContent}>
+          {/* Search Bar */}
+          <View style={styles.searchBarContainer}>
+            <Ionicons
+              name="search"
+              size={20}
+              color={Colors.text.tertiary}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={styles.searchInput}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search exercises..."
+              placeholderTextColor={Colors.text.tertiary}
+              autoCapitalize="words"
+              autoFocus
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color={Colors.text.tertiary}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Results */}
+          {searchQuery.length < 2 ? (
+            <View style={styles.emptyState}>
               <Ionicons
                 name="search"
-                size={20}
+                size={48}
                 color={Colors.text.tertiary}
-                style={styles.searchIcon}
               />
-              <TextInput
-                style={styles.searchInput}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search exercises..."
-                placeholderTextColor={Colors.text.tertiary}
-                autoCapitalize="words"
-                autoFocus
+              <Text style={styles.emptyStateText}>
+                Type at least 2 characters to search
+              </Text>
+            </View>
+          ) : filteredExercises.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="sad-outline"
+                size={48}
+                color={Colors.text.tertiary}
               />
-              {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <Text style={styles.emptyStateText}>No exercises found</Text>
+              <Text style={styles.emptyStateSubtext}>
+                Try different keywords
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.resultsWrapper}>
+              {filteredExercises.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.exerciseItem}
+                  onPress={() => handleSelectExercise(item)}
+                >
+                  <View style={styles.exerciseContent}>
+                    <Text style={styles.exerciseName}>{item.name}</Text>
+                    <Text style={styles.exerciseDetails}>
+                      {item.category.replace("_", " ")} •{" "}
+                      {item.trackingType.replace("_", " ")}
+                    </Text>
+                  </View>
                   <Ionicons
-                    name="close-circle"
+                    name="chevron-forward"
                     size={20}
                     color={Colors.text.tertiary}
                   />
                 </TouchableOpacity>
-              )}
+              ))}
             </View>
-
-            {/* Results */}
-            {searchQuery.length < 2 ? (
-              <View style={styles.emptyState}>
-                <Ionicons
-                  name="search"
-                  size={48}
-                  color={Colors.text.tertiary}
-                />
-                <Text style={styles.emptyStateText}>
-                  Type at least 2 characters to search
-                </Text>
-              </View>
-            ) : filteredExercises.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Ionicons
-                  name="sad-outline"
-                  size={48}
-                  color={Colors.text.tertiary}
-                />
-                <Text style={styles.emptyStateText}>No exercises found</Text>
-                <Text style={styles.emptyStateSubtext}>
-                  Try different keywords
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.resultsWrapper}>
-                {filteredExercises.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={styles.exerciseItem}
-                    onPress={() => handleSelectExercise(item)}
-                  >
-                    <View style={styles.exerciseContent}>
-                      <Text style={styles.exerciseName}>{item.name}</Text>
-                      <Text style={styles.exerciseDetails}>
-                        {item.category.replace("_", " ")} •{" "}
-                        {item.trackingType.replace("_", " ")}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color={Colors.text.tertiary}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </View>
-        </KeyboardAvoidingView>
+          )}
+        </View>
       </BottomSheet>
     </View>
   );
@@ -206,9 +200,6 @@ const styles = StyleSheet.create({
   placeholderText: {
     color: Colors.text.tertiary,
   } as TextStyle,
-  keyboardAvoidView: {
-    flex: 1,
-  } as ViewStyle,
   bottomSheetContent: {
     paddingBottom: 20,
   } as ViewStyle,

@@ -1,10 +1,9 @@
 import { Colors, Typography } from "@/constants";
+import { useScrollToFocusedInput } from "@/hooks/useScrollToFocusedInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { ReactNode, RefObject } from "react";
+import { createContext, ReactNode, RefObject, useContext, useRef } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +12,12 @@ import {
   ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAvoider } from "./KeyboardAvoider";
+
+const PageScrollContext = createContext<() => void>(() => {});
+
+/** For fields inside a scrollable Page that grow or gain focus while the keyboard is open. */
+export const usePageScrollToFocused = () => useContext(PageScrollContext);
 
 interface PageProps {
   children: ReactNode;
@@ -58,6 +63,10 @@ export default function Page({
   scrollRef,
 }: PageProps) {
   const insets = useSafeAreaInsets();
+  const ownScrollRef = useRef<ScrollView>(null);
+  const activeScrollRef = scrollRef ?? ownScrollRef;
+  const { contentRef, scrollProps, scrollToFocused } =
+    useScrollToFocusedInput(activeScrollRef);
 
   const handleBackPress = () => {
     if (onBackPress) {
@@ -109,6 +118,8 @@ export default function Page({
   const renderContent = () => {
     const contentWithPadding = (
       <View
+        ref={contentRef}
+        collapsable={false}
         style={[
           styles.content,
           { paddingHorizontal: contentPadding },
@@ -122,7 +133,8 @@ export default function Page({
     if (scrollable) {
       return (
         <ScrollView
-          ref={scrollRef}
+          ref={activeScrollRef}
+          {...scrollProps}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -137,11 +149,13 @@ export default function Page({
   };
 
   const pageContent = (
-    <View style={[styles.container, { backgroundColor }]}>
-      {renderHeader()}
-      {renderContent()}
-      {footer && <View style={styles.footerContainer}>{footer}</View>}
-    </View>
+    <PageScrollContext.Provider value={scrollToFocused}>
+      <View style={[styles.container, { backgroundColor }]}>
+        {renderHeader()}
+        {renderContent()}
+        {footer && <View style={styles.footerContainer}>{footer}</View>}
+      </View>
+    </PageScrollContext.Provider>
   );
 
   if (keyboardAvoiding) {
@@ -149,12 +163,9 @@ export default function Page({
       <View
         style={[styles.safeArea, { backgroundColor, paddingTop: insets.top }]}
       >
-        <KeyboardAvoidingView
-          style={styles.keyboardView}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+        <KeyboardAvoider style={styles.keyboardView}>
           {pageContent}
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </View>
     );
   }

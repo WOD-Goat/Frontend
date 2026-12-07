@@ -1,4 +1,6 @@
 import { Colors, FontFamilies, FontSizes, responsiveSize } from "@/constants";
+import { useKeyboardOverlap } from "@/hooks/useKeyboardOverlap";
+import { useScrollToFocusedInput } from "@/hooks/useScrollToFocusedInput";
 import type { WODConfig, WODMode } from "@/lib/timer/types";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
@@ -6,8 +8,8 @@ import {
   Animated,
   Dimensions,
   Keyboard,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -45,18 +47,18 @@ interface TimerSetupSheetProps {
 export function TimerSetupSheet({ visible, onClose, onConfirm }: TimerSetupSheetProps) {
   const [step, setStep] = useState<0 | 1>(0);
   const [selectedMode, setSelectedMode] = useState<WODMode | null>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const formRef = useRef<WODConfigFormHandle>(null);
   const slideAnim = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const show = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
+  const {
+    ref: sheetRef,
+    onLayout: onSheetLayout,
+    overlap,
+    keyboardVisible,
+  } = useKeyboardOverlap(visible);
+  const scrollRef = useRef<ScrollView>(null);
+  const { contentRef, scrollProps } = useScrollToFocusedInput(scrollRef);
 
   useEffect(() => {
     if (visible) {
@@ -105,7 +107,12 @@ export function TimerSetupSheet({ visible, onClose, onConfirm }: TimerSetupSheet
       onBackdropPress={handleClose}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-      <View style={[styles.sheet, { paddingBottom: keyboardHeight > 0 ? keyboardHeight : insets.bottom + 16 }]}>
+      <View
+        ref={sheetRef}
+        onLayout={onSheetLayout}
+        collapsable={false}
+        style={[styles.sheet, { paddingBottom: keyboardVisible ? overlap : insets.bottom + 16 }]}
+      >
 
         {/* Fixed header */}
         <View style={styles.headerRow}>
@@ -133,8 +140,16 @@ export function TimerSetupSheet({ visible, onClose, onConfirm }: TimerSetupSheet
           </View>
         </View>
 
-        {/* Content — height auto-fits to active step via LayoutAnimation */}
-        <View style={styles.slideWindow}>
+        {/* Content — fits the active step; scrolls when the keyboard leaves less room */}
+        <ScrollView
+          ref={scrollRef}
+          {...scrollProps}
+          style={styles.slideWindow}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <View ref={contentRef} collapsable={false}>
           <Animated.View style={{ transform: [{ translateX: slideAnim }] }}>
             {step === 0 ? (
               <View style={styles.stepPane}>
@@ -190,7 +205,8 @@ export function TimerSetupSheet({ visible, onClose, onConfirm }: TimerSetupSheet
               </View>
             )}
           </Animated.View>
-        </View>
+          </View>
+        </ScrollView>
 
         {/* Footer — only present on step 1 so it doesn't add height on step 0 */}
         {step === 1 && (
@@ -219,6 +235,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     overflow: "hidden",
     maxHeight: SCREEN_HEIGHT * 0.92,
+    flexShrink: 1,
   },
 
   /* Header */
@@ -267,6 +284,8 @@ const styles = StyleSheet.create({
 
   /* Slide container */
   slideWindow: {
+    flexGrow: 0,
+    flexShrink: 1,
     overflow: "hidden",
   },
   stepPane: {

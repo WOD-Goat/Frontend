@@ -837,7 +837,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 |-------|--------|
 | **Test ID** | TC-PRG-025 |
 | **Feature Area** | Program Results: success |
-| **Steps** | 1. Submit a program workout with PRs. 2. Repeat with **No PRs today** and with **Skip**. 3. Submit the last day of a program. |
+| **Steps** | 1. Submit a program workout with PRs. 2. Repeat with notes only (**Save**) and with nothing entered (**Finish workout**). 3. Submit the last day of a program. |
 | **Expected Result** | "Workout saved. Day N unlocks tomorrow", or "Program complete 🎉" for the last day; Home opens with an updated streak. Group and personal messages are unchanged, and a group submit updates the streak. |
 | **Pass/Fail** | |
 
@@ -855,7 +855,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 |-------|--------|
 | **Test ID** | TC-PRG-027 |
 | **Feature Area** | Program Results: day refused |
-| **Steps** | 1. Open the results screen, skip past the day (or complete another day) on another device, then save. Try **Save PRs** and **No PRs today**. |
+| **Steps** | 1. Open the results screen, skip past the day (or complete another day) on another device, then save. Try **Save** with a PR and **Finish workout** with nothing entered. |
 | **Expected Result** | A popup shows the server message with one button, **Back to program**. It opens the program screen, and Back from there returns to the tabs. The popup cannot be dismissed otherwise. |
 | **Pass/Fail** | |
 
@@ -864,7 +864,7 @@ WODGoat is a CrossFit/functional-fitness tracking app. Users log workouts (WODs)
 |-------|--------|
 | **Test ID** | TC-PRG-028 |
 | **Feature Area** | Program Results: network error and double tap |
-| **Steps** | 1. Enter results, turn the network off and save. 2. Turn it on and save again. 3. Tap the save buttons rapidly, including **Skip**. |
+| **Steps** | 1. Enter results, turn the network off and save. 2. Turn it on and save again. 3. Tap the bottom button rapidly. |
 | **Expected Result** | The error shows and typed data stays; the retry saves. Only one submit is sent. If the first attempt did reach the server, the retry says it was already submitted. |
 | **Pass/Fail** | |
 

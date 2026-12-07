@@ -17,7 +17,7 @@ import type { GroupWorkout, ResultData, WODData } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NoteButton, WodNoteSheet } from "@/components/workout/WodNoteSheet";
+import { InlineWodNote, TimerNotePanel } from "@/components/workout/WodNote";
 import { formatWodNotes, useWorkoutDraft } from "@/lib/workoutDraft";
 import {
   ActivityIndicator,
@@ -67,8 +67,7 @@ function ExerciseCard({
   onToggle,
   onMarkComplete,
   onOpenTimer,
-  hasNote,
-  onOpenNote,
+  note,
 }: {
   wod: WODData;
   wodIndex: number;
@@ -78,8 +77,8 @@ function ExerciseCard({
   onToggle: () => void;
   onMarkComplete: () => void;
   onOpenTimer?: () => void;
-  hasNote?: boolean;
-  onOpenNote?: () => void;
+  /** Result note field; omitted when notes cannot be written. */
+  note?: React.ReactNode;
 }) {
   const rotateAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
@@ -150,7 +149,6 @@ function ExerciseCard({
         >
           {wod.name || `WOD ${wodIndex + 1}`}
         </Text>
-        {onOpenNote && <NoteButton hasNote={!!hasNote} onPress={onOpenNote} />}
         <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
           <Ionicons
             name="chevron-down"
@@ -213,6 +211,7 @@ function ExerciseCard({
           )}
         </View>
       )}
+      {note}
     </View>
 
     {/* Timer corner button — floats outside card top-right */}
@@ -275,6 +274,21 @@ export default function GroupWorkoutDetailScreen() {
   // Notes and completed ticks survive leaving the screen or an app kill.
   const draft = useWorkoutDraft("group", workoutId);
   const [noteWodIndex, setNoteWodIndex] = useState<number | null>(null);
+  // The card being typed in: fixed elements are hidden meanwhile.
+  const [editingNoteIndex, setEditingNoteIndex] = useState<number | null>(null);
+  const renderNote = (index: number) =>
+    draft.loaded ? (
+      <InlineWodNote
+        value={draft.notes[index] ?? ""}
+        onChange={(text) => draft.setNote(index, text)}
+        onDone={draft.flush}
+        onEditingChange={(editing) =>
+          setEditingNoteIndex((prev) =>
+            editing ? index : prev === index ? null : prev,
+          )
+        }
+      />
+    ) : undefined;
 
   // Apply saved ticks once both the draft and the WOD list are ready.
   const wodCount = wods.length;
@@ -839,7 +853,7 @@ export default function GroupWorkoutDetailScreen() {
       showBackButton={true}
       title={"Workout Details"}
       scrollable={true}
-      footer={footer}
+      footer={editingNoteIndex === null ? footer : undefined}
       headerRight={headerRight}
     >
       {isEditingWorkout ? (
@@ -1120,10 +1134,7 @@ export default function GroupWorkoutDetailScreen() {
                 hideMarkComplete={submitted}
                 onToggle={() => toggleWodExpanded(i)}
                 onMarkComplete={() => toggleWodCompleted(i)}
-                hasNote={!!draft.notes[i]?.trim()}
-                onOpenNote={
-                  !submitted ? () => setNoteWodIndex(i) : undefined
-                }
+                note={!submitted ? renderNote(i) : undefined}
                 onOpenTimer={
                   !submitted && wodState
                     ? () => handleOpenTimerSetup(wodState)
@@ -1192,7 +1203,7 @@ export default function GroupWorkoutDetailScreen() {
         hasNote={!!draft.notes[activeNoteIndex]?.trim()}
       />
     )}
-    <WodNoteSheet
+    <TimerNotePanel
       visible={noteWodIndex !== null}
       wodName={
         noteWodIndex !== null
@@ -1208,7 +1219,7 @@ export default function GroupWorkoutDetailScreen() {
         setNoteWodIndex(null);
       }}
     />
-    {timerMinimized && (
+    {timerMinimized && editingNoteIndex === null && (
       <MiniTimer
         onExpand={handleExpand}
         onPlayPause={timerIsRunning ? timerPause : timerResume}
