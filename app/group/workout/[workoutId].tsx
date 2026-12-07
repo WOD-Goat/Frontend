@@ -17,6 +17,8 @@ import type { GroupWorkout, ResultData, WODData } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { NoteButton, WodNoteSheet } from "@/components/workout/WodNoteSheet";
+import { formatWodNotes, useWorkoutDraft } from "@/lib/workoutDraft";
 import {
   ActivityIndicator,
   Alert,
@@ -65,6 +67,8 @@ function ExerciseCard({
   onToggle,
   onMarkComplete,
   onOpenTimer,
+  hasNote,
+  onOpenNote,
 }: {
   wod: WODData;
   wodIndex: number;
@@ -74,6 +78,8 @@ function ExerciseCard({
   onToggle: () => void;
   onMarkComplete: () => void;
   onOpenTimer?: () => void;
+  hasNote?: boolean;
+  onOpenNote?: () => void;
 }) {
   const rotateAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
@@ -144,6 +150,7 @@ function ExerciseCard({
         >
           {wod.name || `WOD ${wodIndex + 1}`}
         </Text>
+        {onOpenNote && <NoteButton hasNote={!!hasNote} onPress={onOpenNote} />}
         <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
           <Ionicons
             name="chevron-down"
@@ -264,6 +271,22 @@ export default function GroupWorkoutDetailScreen() {
   const [showEditDatePicker, setShowEditDatePicker] = useState(false);
   const { showToast } = useToast();
   const globalState = useGlobalState();
+
+  // Notes and completed ticks survive leaving the screen or an app kill.
+  const draft = useWorkoutDraft("group", workoutId);
+  const [noteWodIndex, setNoteWodIndex] = useState<number | null>(null);
+
+  // Apply saved ticks once both the draft and the WOD list are ready.
+  const wodCount = wods.length;
+  const draftLoaded = draft.loaded;
+  const draftCompleted = draft.completed;
+  useEffect(() => {
+    if (!draftLoaded || wodCount === 0) return;
+    setWods((prev) =>
+      prev.map((wod, i) => ({ ...wod, completed: draftCompleted.includes(i) })),
+    );
+    // Only when the list or the loaded draft changes; toggles update both together.
+  }, [draftLoaded, wodCount]);
 
   // ─── Workout timer state ───────────────────────────────────────────────────
   const [timerSetupVisible, setTimerSetupVisible] = useState(false);
@@ -432,6 +455,15 @@ export default function GroupWorkoutDetailScreen() {
   const allWodsCompleted =
     wods.length > 0 && wods.every((w) => w.completed);
 
+  const activeNoteIndex = activeTimerWod
+    ? wods.findIndex((w) => w.id === activeTimerWod.id)
+    : -1;
+  const draftComment = formatWodNotes(
+    workout.wods.map((w) => w.name),
+    draft.notes,
+    1000,
+  );
+
   const toggleWodExpanded = (index: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedWods((prev) => ({ ...prev, [index]: !prev[index] }));
@@ -446,6 +478,7 @@ export default function GroupWorkoutDetailScreen() {
       if (nowCompleted) {
         setExpandedWods((e) => ({ ...e, [index]: false }));
       }
+      draft.setCompleted(index, nowCompleted);
       return prev.map((wod, i) =>
         i === index ? { ...wod, completed: nowCompleted } : wod,
       );
@@ -457,6 +490,7 @@ export default function GroupWorkoutDetailScreen() {
       pathname: "/workout/results",
       params: {
         workoutData: JSON.stringify(workout),
+        ...(draftComment ? { draftComment } : {}),
         type: "group",
         workoutId,
         groupId,
@@ -504,6 +538,7 @@ export default function GroupWorkoutDetailScreen() {
                 workoutId,
               );
               if (response.success) {
+                await draft.discard();
                 router.dismissAll();
                 router.replace(`/(tabs)`);
                 showToast({
@@ -741,6 +776,7 @@ export default function GroupWorkoutDetailScreen() {
               pathname: "/workout/results",
               params: {
                 workoutData: JSON.stringify(workout),
+                ...(draftComment ? { draftComment } : {}),
                 type: "group",
                 workoutId,
                 groupId,
@@ -1084,6 +1120,10 @@ export default function GroupWorkoutDetailScreen() {
                 hideMarkComplete={submitted}
                 onToggle={() => toggleWodExpanded(i)}
                 onMarkComplete={() => toggleWodCompleted(i)}
+                hasNote={!!draft.notes[i]?.trim()}
+                onOpenNote={
+                  !submitted ? () => setNoteWodIndex(i) : undefined
+                }
                 onOpenTimer={
                   !submitted && wodState
                     ? () => handleOpenTimerSetup(wodState)
@@ -1144,8 +1184,30 @@ export default function GroupWorkoutDetailScreen() {
         wod={activeTimerWod}
         onMinimize={handleMinimize}
         onStop={handleTimerStop}
+        onOpenNote={
+          activeNoteIndex >= 0
+            ? () => setNoteWodIndex(activeNoteIndex)
+            : undefined
+        }
+        hasNote={!!draft.notes[activeNoteIndex]?.trim()}
       />
     )}
+    <WodNoteSheet
+      visible={noteWodIndex !== null}
+      wodName={
+        noteWodIndex !== null
+          ? workout.wods[noteWodIndex]?.name || `WOD ${noteWodIndex + 1}`
+          : ""
+      }
+      value={noteWodIndex !== null ? (draft.notes[noteWodIndex] ?? "") : ""}
+      onChange={(text) => {
+        if (noteWodIndex !== null) draft.setNote(noteWodIndex, text);
+      }}
+      onClose={() => {
+        draft.flush();
+        setNoteWodIndex(null);
+      }}
+    />
     {timerMinimized && (
       <MiniTimer
         onExpand={handleExpand}
@@ -1611,6 +1673,8 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.neutral[700] + "80",
   },
   resultCommentText: {
+    textAlign: "auto",
+    writingDirection: "auto",
     fontFamily: FontFamilies.spartanRegular,
     fontSize: FontSizes.bodySM,
     color: Colors.text.secondary,

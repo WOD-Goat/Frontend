@@ -22,7 +22,8 @@ import type {
 import { getSubmitMessage, parseProgress } from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clearWorkoutDraft } from "@/lib/workoutDraft";
 import {
   Alert,
   ScrollView,
@@ -76,6 +77,9 @@ const blankEntry = (id: string): ResultEntry => ({
   calories: "",
 });
 
+/** Client cap for the "How did it go?" comment. */
+const COMMENT_MAX_LENGTH = 1000;
+
 export default function PRsScreen() {
   const params = useLocalSearchParams<{
     workoutData: string;
@@ -83,6 +87,7 @@ export default function PRsScreen() {
     workoutId?: string;
     groupId?: string;
     programId?: string;
+    draftComment?: string;
   }>();
 
   const type = params.type ?? "personal";
@@ -98,6 +103,18 @@ export default function PRsScreen() {
     blankEntry("result-1"),
   ]);
   const [comment, setComment] = useState("");
+  // Prefill from the mid-workout notes, after anything already typed. Once only.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !params.draftComment) return;
+    prefilled.current = true;
+    const draftComment = params.draftComment;
+    setComment((prev) =>
+      prev.trim() ? `${prev}
+
+${draftComment}`.slice(0, COMMENT_MAX_LENGTH) : draftComment,
+    );
+  }, [params.draftComment]);
   const [submitting, setSubmitting] = useState(false);
   // Blocks a second submit before the disabled state is rendered.
   const inFlight = useRef(false);
@@ -313,6 +330,8 @@ export default function PRsScreen() {
         return;
       }
       finished = true;
+      // Submitted: the mid-workout draft has done its job.
+      await clearWorkoutDraft(type === "group" || type === "program" ? type : "personal", resolvedWorkoutId);
       const [programMessage] = await Promise.all([
         type === "program" ? readProgramMessage() : null,
         refreshProfile(),
@@ -649,7 +668,7 @@ export default function PRsScreen() {
           placeholder="Felt strong today, hit a new squat PR…"
           placeholderTextColor={Colors.text.secondary}
           multiline
-          maxLength={500}
+          maxLength={COMMENT_MAX_LENGTH}
           textAlignVertical="top"
           onFocus={() => {
             setTimeout(() => {
@@ -660,7 +679,7 @@ export default function PRsScreen() {
             }, 150);
           }}
         />
-        <Text style={styles.commentCount}>{comment.length}/500</Text>
+        <Text style={styles.commentCount}>{comment.length}/{COMMENT_MAX_LENGTH}</Text>
       </View>
 
       <Gap size={24} />
@@ -787,6 +806,8 @@ const styles = StyleSheet.create({
     color: Colors.text.tertiary,
   },
   commentInput: {
+    textAlign: "auto",
+    writingDirection: "auto",
     fontFamily: FontFamilies.poppinsRegular,
     fontSize: FontSizes.bodyMD,
     color: Colors.text.primary,

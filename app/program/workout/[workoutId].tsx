@@ -23,7 +23,9 @@ import {
 } from "@/utils/programDays";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NoteButton, WodNoteSheet } from "@/components/workout/WodNoteSheet";
+import { formatWodNotes, useWorkoutDraft } from "@/lib/workoutDraft";
 import {
   ActivityIndicator,
   Animated,
@@ -66,6 +68,8 @@ function ExerciseCard({
   onToggle,
   onMarkComplete,
   onOpenTimer,
+  hasNote,
+  onOpenNote,
 }: {
   wod: WODData;
   wodIndex: number;
@@ -75,6 +79,8 @@ function ExerciseCard({
   onToggle: () => void;
   onMarkComplete: () => void;
   onOpenTimer?: () => void;
+  hasNote?: boolean;
+  onOpenNote?: () => void;
 }) {
   const rotateAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
@@ -118,6 +124,7 @@ function ExerciseCard({
           <Text style={[styles.wodCardTitle, isCompleted && { color: Colors.success[500] }]}>
             {wod.name || `WOD ${wodIndex + 1}`}
           </Text>
+          {onOpenNote && <NoteButton hasNote={!!hasNote} onPress={onOpenNote} />}
           <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
             <Ionicons name="chevron-down" size={20} color={isCompleted ? Colors.success[500] : Colors.text.secondary} />
           </Animated.View>
@@ -276,7 +283,14 @@ export default function ProgramWorkoutDetailScreen() {
     getUnlockAt,
     "Failed to load workout",
   );
-  const [completedWods, setCompletedWods] = useState<Record<number, boolean>>({});
+  // Notes and completed ticks survive leaving the screen or an app kill.
+  const draft = useWorkoutDraft("program", workoutId);
+  const [noteWodIndex, setNoteWodIndex] = useState<number | null>(null);
+  const draftCompleted = draft.completed;
+  const completedWods = useMemo<Record<number, boolean>>(
+    () => Object.fromEntries(draftCompleted.map((i) => [i, true])),
+    [draftCompleted],
+  );
   const [expandedWods, setExpandedWods] = useState<Record<number, boolean>>({});
   const [editing, setEditing] = useState(false);
 
@@ -402,7 +416,7 @@ export default function ProgramWorkoutDetailScreen() {
         onSaved={(changes) => {
           setEditing(false);
           // Marked WODs belong to the old list.
-          if (changes.wods) setCompletedWods({});
+          if (changes.wods) draft.clearCompleted();
           update((current) => ({ ...current, ...changes }));
         }}
       />
@@ -435,6 +449,14 @@ export default function ProgramWorkoutDetailScreen() {
   const week = Math.ceil(workout.dayNumber / 7);
   const dayOfWeek = ((workout.dayNumber - 1) % 7) + 1;
   const allWodsCompleted = wods.length > 0 && wods.every((w) => w.completed);
+  const activeNoteIndex = activeTimerWod
+    ? wods.findIndex((w) => w.id === activeTimerWod.id)
+    : -1;
+  const draftComment = formatWodNotes(
+    workout.wods.map((w) => w.name),
+    draft.notes,
+    1000,
+  );
 
   const toggleWodExpanded = (index: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -445,13 +467,19 @@ export default function ProgramWorkoutDetailScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const nowCompleted = !completedWods[index];
     if (nowCompleted) setExpandedWods((e) => ({ ...e, [index]: false }));
-    setCompletedWods((prev) => ({ ...prev, [index]: nowCompleted }));
+    draft.setCompleted(index, nowCompleted);
   };
 
   const handleCompleteRaw = () => {
     router.push({
       pathname: "/workout/results",
-      params: { workoutData: JSON.stringify(workout), type: "program", workoutId, programId },
+      params: {
+        workoutData: JSON.stringify(workout),
+        type: "program",
+        workoutId,
+        programId,
+        ...(draftComment ? { draftComment } : {}),
+      },
     });
   };
 
@@ -468,7 +496,13 @@ export default function ProgramWorkoutDetailScreen() {
           ? handleCompleteRaw()
           : router.push({
               pathname: "/workout/results",
-              params: { workoutData: JSON.stringify(workout), type: "program", workoutId, programId },
+              params: {
+        workoutData: JSON.stringify(workout),
+        type: "program",
+        workoutId,
+        programId,
+        ...(draftComment ? { draftComment } : {}),
+      },
             })
       }
     >
@@ -549,6 +583,8 @@ export default function ProgramWorkoutDetailScreen() {
               hideMarkComplete={!canSubmit}
               onToggle={() => toggleWodExpanded(i)}
               onMarkComplete={() => toggleWodCompleted(i)}
+              hasNote={!!draft.notes[i]?.trim()}
+              onOpenNote={canSubmit ? () => setNoteWodIndex(i) : undefined}
               onOpenTimer={wodState ? () => handleOpenTimerSetup(wodState) : undefined}
             />
           );
@@ -586,8 +622,31 @@ export default function ProgramWorkoutDetailScreen() {
       <TimerSetupSheet visible={timerSetupVisible} onClose={() => setTimerSetupVisible(false)} onConfirm={handleTimerStart} />
 
       {(timerOverlayVisible || timerMinimized) && (
-        <WorkoutTimerOverlay visible={timerOverlayVisible} wod={activeTimerWod} onMinimize={handleMinimize} onStop={handleTimerStop} />
+        <WorkoutTimerOverlay
+          visible={timerOverlayVisible}
+          wod={activeTimerWod}
+          onMinimize={handleMinimize}
+          onStop={handleTimerStop}
+          onOpenNote={activeNoteIndex >= 0 ? () => setNoteWodIndex(activeNoteIndex) : undefined}
+          hasNote={!!draft.notes[activeNoteIndex]?.trim()}
+        />
       )}
+      <WodNoteSheet
+        visible={noteWodIndex !== null}
+        wodName={
+          noteWodIndex !== null
+            ? workout.wods[noteWodIndex]?.name || `WOD ${noteWodIndex + 1}`
+            : ""
+        }
+        value={noteWodIndex !== null ? (draft.notes[noteWodIndex] ?? "") : ""}
+        onChange={(text) => {
+          if (noteWodIndex !== null) draft.setNote(noteWodIndex, text);
+        }}
+        onClose={() => {
+          draft.flush();
+          setNoteWodIndex(null);
+        }}
+      />
       {timerMinimized && (
         <MiniTimer onExpand={handleExpand} onPlayPause={timerIsRunning ? timerPause : timerResume} onStop={handleTimerStop} />
       )}
@@ -678,7 +737,10 @@ const styles = StyleSheet.create({
   resultsSectionHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
   resultsSectionTitle: { fontFamily: FontFamilies.poppinsSemiBold, fontSize: FontSizes.bodySM, color: Colors.primary[500] },
   resultCommentRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: Colors.neutral[700] + "80" },
-  resultCommentText: { fontFamily: FontFamilies.spartanRegular, fontSize: FontSizes.bodySM, color: Colors.text.secondary, flex: 1, lineHeight: 18 },
+  resultCommentText: {
+    textAlign: "auto",
+    writingDirection: "auto",
+ fontFamily: FontFamilies.spartanRegular, fontSize: FontSizes.bodySM, color: Colors.text.secondary, flex: 1, lineHeight: 18 },
   resultRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 4 },
   resultRowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.neutral[700] + "60", paddingBottom: 8, marginBottom: 2 },
   resultExerciseName: { fontFamily: FontFamilies.spartanMedium, fontSize: FontSizes.bodySM, color: Colors.text.primary, flex: 1, marginRight: 12 },

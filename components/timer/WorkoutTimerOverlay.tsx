@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { NoteButton } from "../workout/WodNoteSheet";
 import { TimerControls } from "./TimerControls";
 import { TimerDisplay } from "./TimerDisplay";
 
@@ -46,6 +47,9 @@ interface WorkoutTimerOverlayProps {
   wod: TimerWOD | null;
   onMinimize: () => void;
   onStop: () => void;
+  /** Opens the note sheet for the WOD being timed. The icon is hidden when omitted. */
+  onOpenNote?: () => void;
+  hasNote?: boolean;
 }
 
 export function WorkoutTimerOverlay({
@@ -53,6 +57,8 @@ export function WorkoutTimerOverlay({
   wod,
   onMinimize,
   onStop,
+  onOpenNote,
+  hasNote = false,
 }: WorkoutTimerOverlayProps) {
   // All hooks must run unconditionally before any early return
   const timer = useTimer();
@@ -126,14 +132,24 @@ export function WorkoutTimerOverlay({
             </Text>
           </TouchableOpacity>
 
+          <View style={styles.headerRight}>
+            {onOpenNote && (
+              <NoteButton
+                hasNote={hasNote}
+                onPress={onOpenNote}
+                color={theme.secondaryText}
+                size={responsiveSize(20)}
+              />
+            )}
           {!timer.isRunning && !timer.isComplete && (
-            <TouchableOpacity style={styles.headerBtn} onPress={onStop}>
-              <Ionicons name="close" size={responsiveSize(18)} color="#FF3B30" />
-              <Text style={[styles.headerBtnText, { color: "#FF3B30" }]}>
-                Discard
-              </Text>
-            </TouchableOpacity>
-          )}
+              <TouchableOpacity style={styles.headerBtn} onPress={onStop}>
+                <Ionicons name="close" size={responsiveSize(18)} color="#FF3B30" />
+                <Text style={[styles.headerBtnText, { color: "#FF3B30" }]}>
+                  Discard
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {/* Clock face */}
@@ -274,6 +290,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   headerBtn: {
     flexDirection: "row",
